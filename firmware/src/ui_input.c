@@ -935,6 +935,10 @@ UI_SMALL static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_
         }
         if (d && note_edges)
             used[l] = 1;                                  /* a key while held: not a tap */
+                /* GAIA: consume EDIT during the clear-all shortcut */
+        if (d && l == LY_ERASE &&
+            (fm1_in.buttons & (1u << panel.btn[B_REC])))
+            used[l] = 1;
         if (!d && down[l] && !used[l] && now - t0[l] < TAP_MS && !ui.menu && !ui.confirm)
             layer_tap(l);
         if (!d && down[l] && l == LY_SONG)
@@ -1145,6 +1149,34 @@ UI_SMALL static void rec_knobs(void)
 /* REC: acts on the press (no lag). Held 0.7 s the press is undone and a ring fills: held on to the
  * end, the selected track is cleared (EDIT + OCT- brings it back); let go before, nothing happens.
  * (SAVE is the SONG layer: ui_layers.c; tapped, layer_tap) */
+/* GAIA: clear every track's current sequence */
+UI_SMALL static void gaia_clear_all(void)
+{
+    uint32_t i;
+
+    fm1_irq_off();
+
+    for (i = 0; i < NTRK; i++) {
+        track_t *t = &trk[i];
+
+        track_defaults_steps(t);
+        t->nheld = 0;
+        t->arp_phys = 0;
+    }
+
+    panic_req = (1u << NTRK) - 1u;
+
+    fm1_irq_on();
+
+    undo.valid = 0;
+    sync_reload = 1;
+    ui.entry_open = 0;
+    ui.note_k = 0;
+    ui.sheet = 0;
+    ui.force = 1;
+
+    ui_message("ALL TRACKS CLEARED");
+}
 UI_SMALL static void holds_input(uint32_t pressed, uint32_t now_ms)
 {
     static uint8_t prev_rec, prev_wait, eaten, rec_on, save_on;   /* *_on: pressed, *_t0 its time */
@@ -1153,6 +1185,60 @@ UI_SMALL static void holds_input(uint32_t pressed, uint32_t now_ms)
     uint32_t rec_down = (fm1_in.buttons & rb) != 0u, save_down = (fm1_in.buttons & sb) != 0u;
     if (on_song_page())
         rec_down = 0, pressed &= ~rb;                     /* (the song page: REC stores a section) */
+        /* GAIA: hold EDIT + REC to clear all tracks */
+    static uint8_t gaia_clear_active;
+    static uint32_t gaia_clear_t0;
+
+    uint32_t edit_down =
+        (fm1_in.buttons & ly_bit[LY_ERASE]) != 0u;
+
+    int clear_page = !ui.home &&
+        (cur_page()->scope == SC_TRK ||
+         on_notes_page() || on_drum_page());
+
+    if (!gaia_clear_active && clear_page &&
+        edit_down && rec_down) {
+
+        gaia_clear_active = 1;
+        gaia_clear_t0 = now_ms;
+
+        if (rec_on && !eaten) {
+            song.rec = prev_rec;
+            rec_wait = prev_wait;
+        }
+
+        rec_on = 0;
+        ui.hold_kind = 0;
+        ui.force = 1;
+
+        ui_message("HOLD TO CLEAR ALL");
+    }
+
+    if (gaia_clear_active) {
+        if (!edit_down || !rec_down || !clear_page)
+            gaia_clear_active = 2;
+
+        if (gaia_clear_active == 1 &&
+            now_ms - gaia_clear_t0 >= 2000u) {
+
+            gaia_clear_active = 2;
+
+#if FELUCCA_ARRANGER
+            if (song.playing && arrangement_enabled)
+                ui_message("STOP THE SONG FIRST");
+            else
+#endif
+            if (song.rec || rec_wait || ft_on || ci_on)
+                ui_message("STOP RECORDING FIRST");
+            else
+                gaia_clear_all();
+        }
+
+        if (!edit_down && !rec_down)
+            gaia_clear_active = 0;
+
+        return;
+    }
     /* REC */
     if (pressed & rb) {
         eaten = (uint8_t)ft_owns_press();                 /* (the press closed a free take: seq.c) */
