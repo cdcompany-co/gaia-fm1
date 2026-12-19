@@ -470,16 +470,21 @@ UI_SMALL static void step_edit(uint32_t slot, int32_t steps)
         st->flags &= (uint8_t)~SF_CONT(k);               /* (2.7: a new pitch starts here, not held over from before) */
         last_note = st->note[k];
         break;
-    case 2:                                               /* LEN: the note and the TIEs after it (2.6: ui.c note_set_len) */
-        if (step_on(st)) {
-            uint32_t was = note_span(t, ui.cursor), n;   /* (2.8.3: under later notes too, POLY) */
+        case 2: /* GAIA: selected note length */
+        if (step_on(st) && k < st->n) {
+            uint32_t was = gaia_note_span(t, ui.cursor, k), n;
             note_mark();
+
             fm1_irq_off();
-            n = note_span_set(t, ui.cursor, (uint32_t)clamp((int32_t)was + steps, 1, NSTEP));
+            n = gaia_note_span_set(
+                t, ui.cursor, k,
+                (uint32_t)clamp((int32_t)was + steps, 1, NSTEP));
             fm1_irq_on();
+
+            sync_reload = 1;
+
             if (steps > 0 && n == was)
-                ui_message(ui.cursor + n >= (uint32_t)clamp(t->p[P_SLEN], 1, NSTEP) ? "END OF PATTERN"
-                           : span_why == 2u ? "MONO: SET VOICE POLY" : span_why == 1u ? "STEP FULL: 4 NOTES" : "NOTE AHEAD");
+                ui_message("NOTE LENGTH LIMIT");
         }
         break;
     default:                                              /* FORCE: GHOST SOFT NORM HARD, ACC (the step's accent) */
