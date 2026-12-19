@@ -35,7 +35,7 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
 UI_SMALL static void sloop_logo_draw(uint32_t y0)
 {
     uint32_t r0;
-    for (r0 = 0; r0 < _H; r0 += 120u) {
+    for (r0 = 0; r0 < SLOOP_SPLASH_H; r0 += 120u) {
         uint32_t rows = SLOOP_SPLASH_H - r0 > 120u ? 120u : SLOOP_SPLASH_H - r0;
         uint32_t lo = r0 * SLOOP_SPLASH_W, hi = (r0 + rows) * SLOOP_SPLASH_W, pos = 0, i;
         cv_begin(SLOOP_SPLASH_W, rows, C_BLACK);
