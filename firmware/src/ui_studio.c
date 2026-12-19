@@ -233,11 +233,46 @@ UI_SMALL static void swing_str(char *b, int32_t v)            /* 0 straight .. 1
 
 
 /* GAIA - Living Earth vegetation */
+static uint32_t gaia_studio_energy;
+static uint32_t gaia_studio_clock;
+static uint32_t gaia_studio_last_ms;
 
+static void gaia_studio_update(void)
+{
+    uint32_t now = fm1_ms;
+    uint32_t dt = now - gaia_studio_last_ms;
+
+    gaia_studio_last_ms = now;
+
+    if (dt > 100u)
+        dt = 16u;
+
+    uint32_t target = gaia_audio_energy * 3u;
+
+    if (target > 1023u)
+        target = 1023u;
+
+    if (gaia_studio_energy < target)
+        gaia_studio_energy +=
+            (target - gaia_studio_energy + 3u) / 4u;
+    else
+        gaia_studio_energy -=
+            (gaia_studio_energy - target + 15u) / 16u;
+
+    gaia_studio_clock += dt *
+        (16u + gaia_studio_energy / 32u);
+}
+
+static int32_t gaia_studio_sway(uint32_t phase)
+{
+    return SINE[phase & 1023u] *
+        (int32_t)(2u + gaia_studio_energy / 256u)
+        / 32768;
+}
 static void gaia_studio_leaf(int32_t x, int32_t y,
                       int32_t d, uint32_t phase)
 {
-    int32_t s = SINE[phase & 1023u] / 16384;
+    int32_t s = gaia_studio_sway(phase);
     int32_t k;
 
     y = clamp(y, 19, 28);
@@ -264,10 +299,11 @@ static void gaia_studio_flower(int32_t x, int32_t y,
                         uint32_t phase,
                         uint16_t petal)
 {
-    int32_t s = SINE[phase & 1023u] / 16384;
-    int32_t r = song.playing ?
-        3 + (SINE[(phase * 2u) & 1023u] > 0) : 3;
-
+    int32_t s = gaia_studio_sway(phase);
+    int32_t r = 3 +
+    (gaia_studio_energy > 180u &&
+     SINE[(phase * 2u) & 1023u] > 0) +
+    (gaia_studio_energy > 700u);
     cv_line(x, y, x + s, y - 7,
             RGB(100, 145, 75));
 
@@ -286,7 +322,7 @@ static void gaia_studio_flower(int32_t x, int32_t y,
 static void gaia_studio_mushroom(int32_t x, int32_t y,
                           uint32_t phase)
 {
-    int32_t s = SINE[phase & 1023u] / 16384;
+    int32_t s = gaia_studio_sway(phase);
 
     uint16_t cap = RGB(180, 90, 65);
     uint16_t cream = RGB(241, 223, 181);
@@ -314,13 +350,16 @@ static void gaia_studio_butterfly(int32_t x, int32_t y,
                                  uint16_t wing)
 {
     int32_t flap = 2;
+int32_t energy = (int32_t)gaia_studio_energy;
 
-    if (song.playing) {
-        x += SINE[phase & 1023u] / 2048;
-        y += SINE[(phase * 2u) & 1023u] / 8192;
+x += (SINE[phase & 1023u] / 2048)
+     * energy / 1023;
 
-        flap = 2 + (SINE[(phase * 8u) & 1023u] > 0) * 2;
-    }
+y += (SINE[(phase * 2u) & 1023u] / 8192)
+     * energy / 1023;
+
+flap += (SINE[(phase * 8u) & 1023u] > 0)
+        * (energy / 256);
 
     /* Upper wings */
     te_disc(x - flap, y - 2, 2, wing);
@@ -345,7 +384,7 @@ static void gaia_studio_fireflies(uint32_t track,
 {
     uint32_t k;
 
-    if (!song.playing)
+    if (gaia_studio_energy < 32u)
         return;
 
     for (k = 0; k < 2u; k++) {
@@ -360,8 +399,20 @@ static void gaia_studio_fireflies(uint32_t track,
         int32_t glow = SINE[(a * 3u) & 1023u];
 
         if (glow > 0) {
-            te_disc(x, y, 1, RGB(90, 100, 35));
-            cv_pset(x, y, RGB(245, 230, 140));
+            uint32_t light =
+                gaia_studio_energy *
+                (uint32_t)glow / 32768u;
+
+            if (light > 40u)
+                cv_pset(x, y, RGB(
+                    245u * light / 1023u,
+                    230u * light / 1023u,
+                    140u * light / 1023u));
+
+            if (light > 500u) {
+                te_disc(x, y, 1, RGB(90, 100, 35));
+                cv_pset(x, y, RGB(245, 230, 140));
+            }
         }
     }
 }
@@ -372,10 +423,12 @@ static void gaia_studio_spores(int32_t x, int32_t y,
 {
     uint32_t k;
 
-    if (!song.playing)
-        return;
+    if (gaia_studio_energy < 80u)
+    return;
 
-    for (k = 0; k < 3u; k++) {
+uint32_t count = 1u + gaia_studio_energy / 350u;
+
+for (k = 0; k < count; k++) {
         uint32_t a = phase / 8u + k * 7u;
         int32_t rise = (int32_t)(a % 12u);
 
@@ -406,8 +459,7 @@ static void gaia_track_vine(uint32_t track,
     SINE[(a * 2u + track * 137u) & 1023u] / 4;
 
         int32_t sway =
-            SINE[(phase + a / 3u) & 1023u]
-            / 16384;
+    gaia_studio_sway(phase + a / 3u);
 
         int32_t y = 24 + wave * 9 / 32768
                     + sway;
@@ -439,7 +491,11 @@ UI_SMALL static void studio_tracks_draw(void)
     static uint32_t head, rows[NTRK], footer;
     uint32_t i, j;
     int32_t sect = song.playing && live_sec >= 0 ? live_sec : (int32_t)song.g[G_SLOT] - 1;   /* (2.7.2) the section playing */
-    te_header("tracks", TE_G3, &head, sect);
+    gaia_studio_update();
+
+uint32_t gaia_phase = gaia_studio_clock / 288u;
+
+te_header("tracks", TE_G3, &head, sect);
     for (i = 0; i < NTRK; i++) {
         track_t *t = &trk[i];
         char b[24], e[16];
@@ -459,10 +515,8 @@ UI_SMALL static void studio_tracks_draw(void)
         h = studio_hash(selected + level * 7u + silent * 997u + rec * 1999u + solo * 4999u + len * 37u +
                         song.playing * 7u + pos * 71u + bank * 13u, b);
         for (j = 0; j < len; j++) h = h * 31u + (uint32_t)trk_step_on(t, j);
-      uint32_t gaia_phase =
-    fm1_ms / (song.playing ? 6u : 18u);
-
-h = h * 31u + gaia_phase / 16u;
+      h = h * 31u + gaia_phase / 8u;
+h = h * 31u + gaia_studio_energy / 64u;
         if (!ui.force && h == rows[i]) continue;
         rows[i] = h;
         cv_begin(240, 36, C_BLACK);
