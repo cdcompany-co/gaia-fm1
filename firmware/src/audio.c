@@ -6,6 +6,16 @@
 /* registers: hal/fm1_audio.h */
 #define HALF_WORDS (HALF_FRAMES * 2u)
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling */
+#include "gaia_boot_sound.h"
+
+static volatile uint32_t gaia_boot_active;
+static uint32_t gaia_boot_phase;
+
+static void gaia_boot_start(void)
+{
+    gaia_boot_phase = 0;
+    gaia_boot_active = 1;
+}
 
 static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
 
@@ -38,8 +48,23 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
             scope_bufr[scope_w & (SCOPE_N - 1u)] = vis_tap[2u * i + 1u];   /* (fx.c: MASTER all the way up) */
             scope_buf[scope_w++ & (SCOPE_N - 1u)] = vis_tap[2u * i];
         }
-        out[2u * i] <<= OUT_SHIFT;
-        out[2u * i + 1u] <<= OUT_SHIFT;
+        if (gaia_boot_active) {
+    uint32_t pos = gaia_boot_phase / FS;
+
+    if (pos < sizeof gaia_boot_pcm) {
+        int32_t s = (int32_t)gaia_boot_pcm[pos] * 128;
+
+        out[2u * i] = s;
+        out[2u * i + 1u] = s;
+
+        gaia_boot_phase += GAIA_BOOT_RATE;
+    } else {
+        gaia_boot_active = 0;
+    }
+}
+
+out[2u * i] <<= OUT_SHIFT;
+out[2u * i + 1u] <<= OUT_SHIFT;
     }
 }
 
