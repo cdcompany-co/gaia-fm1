@@ -308,7 +308,85 @@ static void gaia_studio_mushroom(int32_t x, int32_t y,
     cv_pset(x + 2, y - 2, cream);
     cv_pset(x - 4, y, cream);
 }
+/* GAIA - Living Earth butterflies */
+static void gaia_studio_butterfly(int32_t x, int32_t y,
+                                 uint32_t phase,
+                                 uint16_t wing)
+{
+    int32_t flap = 2;
 
+    if (song.playing) {
+        x += SINE[phase & 1023u] / 2048;
+        y += SINE[(phase * 2u) & 1023u] / 8192;
+
+        flap = 2 + (SINE[(phase * 8u) & 1023u] > 0) * 2;
+    }
+
+    /* Upper wings */
+    te_disc(x - flap, y - 2, 2, wing);
+    te_disc(x + flap, y - 2, 2, wing);
+
+    /* Lower wings */
+    te_disc(x - 2, y + 1, 1, wing);
+    te_disc(x + 2, y + 1, 1, wing);
+
+    /* Body */
+    cv_line(x, y - 3, x, y + 3,
+            RGB(100, 70, 56));
+
+    /* Antennae */
+    cv_pset(x - 1, y - 4, RGB(241, 223, 181));
+    cv_pset(x + 1, y - 4, RGB(241, 223, 181));
+}
+
+/* GAIA - Living Earth fireflies */
+static void gaia_studio_fireflies(uint32_t track,
+                                 uint32_t phase)
+{
+    uint32_t k;
+
+    if (!song.playing)
+        return;
+
+    for (k = 0; k < 2u; k++) {
+        uint32_t a = phase + k * 379u + track * 217u;
+
+        int32_t x = 65 + (int32_t)k * 95
+                  + SINE[a & 1023u] / 2048;
+
+        int32_t y = 17
+                  + SINE[(a * 2u) & 1023u] / 16384;
+
+        int32_t glow = SINE[(a * 3u) & 1023u];
+
+        if (glow > 0) {
+            te_disc(x, y, 1, RGB(90, 100, 35));
+            cv_pset(x, y, RGB(245, 230, 140));
+        }
+    }
+}
+
+/* GAIA - Living Earth mushroom spores */
+static void gaia_studio_spores(int32_t x, int32_t y,
+                              uint32_t phase)
+{
+    uint32_t k;
+
+    if (!song.playing)
+        return;
+
+    for (k = 0; k < 3u; k++) {
+        uint32_t a = phase / 8u + k * 7u;
+        int32_t rise = (int32_t)(a % 12u);
+
+        int32_t drift =
+            SINE[(phase + k * 240u) & 1023u] / 8192;
+
+        cv_pset(x + drift + (int32_t)k - 1,
+                y - rise,
+                RGB(169, 155, 213));
+    }
+}
 /* GAIA - Living Earth intertwined vines */
 static void gaia_track_vine(uint32_t track,
                             uint32_t phase,
@@ -431,31 +509,45 @@ h = h * 31u + gaia_phase / 16u;
             cv_rect(198, 23, (int32_t)level * 38 / 127, 5, selected ? col : TE_G3);
       gaia_track_vine(i, gaia_phase, 1u);
       
-/* Each track has its own vegetation */
+/* Each track has its own ecosystem */
 switch (i) {
     case 0:
         gaia_studio_flower(176, 33, gaia_phase,
                           RGB(233, 157, 187));
+
+        gaia_studio_butterfly(176, 17, gaia_phase,
+                             RGB(245, 198, 92));
         break;
 
     case 1:
         gaia_studio_mushroom(216, 34, gaia_phase);
         gaia_studio_mushroom(229, 32, gaia_phase + 180u);
+
+        gaia_studio_spores(216, 23, gaia_phase);
         break;
 
     case 2:
         gaia_studio_flower(154, 33, gaia_phase + 240u,
                           RGB(169, 155, 213));
+
         gaia_studio_flower(188, 33, gaia_phase + 480u,
                           RGB(131, 197, 221));
+
+        gaia_studio_butterfly(154, 17, gaia_phase + 512u,
+                             RGB(233, 157, 187));
         break;
 
     case 3:
         gaia_studio_mushroom(48, 34, gaia_phase + 320u);
+
         gaia_studio_flower(218, 33, gaia_phase + 120u,
                           RGB(245, 198, 92));
+
+        gaia_studio_spores(48, 23, gaia_phase + 320u);
         break;
 }
+
+gaia_studio_fireflies(i, gaia_phase);
 
       if (song.playing && pos / 16u == bank)
     cv_rect(34 + (int32_t)(pos % 16u) * 10,
