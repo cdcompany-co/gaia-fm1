@@ -231,6 +231,35 @@ UI_SMALL static void swing_str(char *b, int32_t v)            /* 0 straight .. 1
     fmt_int(b, clamp(v, 0, 100));
 }
 
+/* GAIA - Living Earth track vines */
+static void gaia_track_vine(uint32_t track,
+                            uint32_t phase)
+{
+    int32_t x;
+    int32_t py = 34;
+
+    for (x = 30; x < 237; x += 3) {
+        uint32_t a = phase +
+            (uint32_t)x * 13u + track * 170u;
+
+        int32_t y = 34 +
+            SINE[a & 1023u] / 16384;
+
+        cv_line(x - 3, py, x, y,
+                RGB(80, 112, 80));
+
+        if ((x - 30) % 21 == 0) {
+            cv_line(x, y, x + 2, 35,
+        RGB(135, 169, 107));
+
+cv_pset(x + 3, 35,
+        RGB(135, 169, 107));
+        }
+
+        py = y;
+    }
+}
+
 UI_SMALL static void studio_tracks_draw(void)
 {
     static uint32_t head, rows[NTRK], footer;
@@ -256,6 +285,10 @@ UI_SMALL static void studio_tracks_draw(void)
         h = studio_hash(selected + level * 7u + silent * 997u + rec * 1999u + solo * 4999u + len * 37u +
                         song.playing * 7u + pos * 71u + bank * 13u, b);
         for (j = 0; j < len; j++) h = h * 31u + (uint32_t)trk_step_on(t, j);
+      uint32_t gaia_phase =
+    fm1_ms / (song.playing ? 6u : 18u);
+
+h = h * 31u + gaia_phase / 16u;
         if (!ui.force && h == rows[i]) continue;
         rows[i] = h;
         cv_begin(240, 36, C_BLACK);
@@ -299,6 +332,7 @@ UI_SMALL static void studio_tracks_draw(void)
         cv_rect(198, 23, 38, 5, TE_G1);                /* the level */
         if (!silent)
             cv_rect(198, 23, (int32_t)level * 38 / 127, 5, selected ? col : TE_G3);
+      gaia_track_vine(i, gaia_phase);
         cv_blit(0, 40 + i * 36);
     }
     {   /* KNOB 1 swing (the global groove), 2 level, 3 steps, 4 pan of the selected track */
