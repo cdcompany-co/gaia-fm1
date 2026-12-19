@@ -250,7 +250,13 @@ UI_SMALL static void fm1_main(void)
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
-    fm1_delay_ms(900);                                  /* (the logo stays a moment) */
+    gaia_boot_start();
+
+fm1_wdt_feed();
+fm1_delay_ms(700);
+fm1_wdt_feed();
+fm1_delay_ms(700);
+fm1_wdt_feed();                                  /* (the logo stays a moment) */
     lcd_fill(0, 0, 240, 240, C_BLACK);
 
     healthy_since = fm1_ms;
