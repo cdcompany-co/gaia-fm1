@@ -234,7 +234,7 @@ UI_SMALL static void swing_str(char *b, int32_t v)            /* 0 straight .. 1
 
 /* GAIA - Living Earth vegetation */
 
-static void gaia_leaf(int32_t x, int32_t y,
+static void gaia_studio_leaf(int32_t x, int32_t y,
                       int32_t d, uint32_t phase)
 {
     int32_t s = SINE[phase & 1023u] / 16384;
@@ -260,7 +260,7 @@ static void gaia_leaf(int32_t x, int32_t y,
             RGB(175, 200, 120));
 }
 
-static void gaia_flower(int32_t x, int32_t y,
+static void gaia_studio_flower(int32_t x, int32_t y,
                         uint32_t phase,
                         uint16_t petal)
 {
@@ -283,7 +283,7 @@ static void gaia_flower(int32_t x, int32_t y,
     te_disc(x, y, 2, RGB(245, 198, 92));
 }
 
-static void gaia_mushroom(int32_t x, int32_t y,
+static void gaia_studio_mushroom(int32_t x, int32_t y,
                           uint32_t phase)
 {
     int32_t s = SINE[phase & 1023u] / 16384;
@@ -346,7 +346,7 @@ static void gaia_track_vine(uint32_t track,
 if (x % 24 == 8 && x > 32 && x < 224) {
     int32_t d = y > 23 ? -1 : 1;
 
-    gaia_leaf(x, y, d, phase + (uint32_t)x * 7u);
+    gaia_studio_leaf(x, y, d, phase + (uint32_t)x * 7u);
 }
         }
 
@@ -434,25 +434,25 @@ h = h * 31u + gaia_phase / 16u;
 /* Each track has its own vegetation */
 switch (i) {
     case 0:
-        gaia_flower(176, 33, gaia_phase,
+        gaia_studio_flower(176, 33, gaia_phase,
                           RGB(233, 157, 187));
         break;
 
     case 1:
-        gaia_mushroom(216, 34, gaia_phase);
-        gaia_mushroom(229, 32, gaia_phase + 180u);
+        gaia_studio_mushroom(216, 34, gaia_phase);
+        gaia_studio_mushroom(229, 32, gaia_phase + 180u);
         break;
 
     case 2:
-        gaia_flower(154, 33, gaia_phase + 240u,
+        gaia_studio_flower(154, 33, gaia_phase + 240u,
                           RGB(169, 155, 213));
-        gaia_flower(188, 33, gaia_phase + 480u,
+        gaia_studio_flower(188, 33, gaia_phase + 480u,
                           RGB(131, 197, 221));
         break;
 
     case 3:
-        gaia_mushroom(48, 34, gaia_phase + 320u);
-        gaia_flower(218, 33, gaia_phase + 120u,
+        gaia_studio_mushroom(48, 34, gaia_phase + 320u);
+        gaia_studio_flower(218, 33, gaia_phase + 120u,
                           RGB(245, 198, 92));
         break;
 }
