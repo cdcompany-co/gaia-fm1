@@ -311,7 +311,7 @@ UI_SMALL static void cursor_fix(void)                           /* LEN got short
 static const uint8_t NV_ZOOM[4] = {8, 16, 32, 64};
 static const char *const FORCE_N[5] = {"GHOST", "SOFT", "NORM", "HARD", "ACC"};
 static const uint8_t F_LVL[4] = {LV_GHOST, LV_SOFT, LV_NORM, LV_HARD};
-static const char *const SHEET_N[6] = {"SLIDE", "NUDGE", "FILL", "MOVE", "COPY", "DELETE"};
+static const char *const SHEET_N[7] = {"SLIDE", "NUDGE", "FILL", "MOVE", "COPY", "DELETE", "ADD NOTE"};
 static const char *const FILL_N[3] = {"NORMAL", "FILL", "NO FILL"};
 static const char *const DSHEET_N[6] = {"RATCHET", "NUDGE", "FILL", "MOVE", "COPY", "DELETE"};
 UI_SMALL static void note_walk(int32_t dir)
@@ -475,21 +475,33 @@ UI_SMALL static uint32_t octp_filter(uint32_t pressed, uint32_t *ev)
  * rows before and after it faint on each side, and six dots for the place in the list. OCT+ acts, OCT- closes. */
 UI_SMALL static void sheet_bar(int32_t y, const char *const *lab, const char *const *val, uint32_t sel, uint16_t acc)
 {
-    uint32_t prev = (sel + 5u) % 6u, next = (sel + 1u) % 6u, i;
+    uint32_t count = lab == SHEET_N ? 7u : 6u;
+    uint32_t prev = (sel + count - 1u) % count;
+    uint32_t next = (sel + 1u) % count;
+    uint32_t i;
+
     int32_t x = 6, lw = text_w(&FONT_S, lab[sel]);
-    int32_t vw = val[sel] && val[sel][0] ? text_w(&FONT_S, val[sel]) + 6 : 0;
-    cv_rect(0, y, 240, 16, C_BLACK);                   /* the strip */
+    int32_t vw = val[sel] && val[sel][0]
+        ? text_w(&FONT_S, val[sel]) + 6 : 0;
+
+    cv_rect(0, y, 240, 16, C_BLACK);
     cv_rect(0, y, 240, 1, C_LINE);
-    cv_text(x, y + 2, &FONT_S, lab[prev], C_DIM);      /* the row before (faint) */
+
+    cv_text(x, y + 2, &FONT_S, lab[prev], C_DIM);
     x += text_w(&FONT_S, lab[prev]) + 10;
-    cv_rect(x - 3, y + 1, lw + vw + 6, 14, acc);       /* the row under edit, lit */
+
+    cv_rect(x - 3, y + 1, lw + vw + 6, 14, acc);
     cv_text(x, y + 2, &FONT_S, lab[sel], C_WHITE);
+
     if (vw)
         cv_text(x + lw + 6, y + 2, &FONT_S, val[sel], C_WHITE);
+
     x += lw + vw + 10;
-    cv_text(x, y + 2, &FONT_S, lab[next], C_DIM);      /* the row after (faint) */
-    for (i = 0; i < 6u; i++)                            /* the place in the six */
-        cv_rect(200 + (int32_t)i * 6, y + 6, 4, 4, i == sel ? acc : C_DIM);
+    cv_text(x, y + 2, &FONT_S, lab[next], C_DIM);
+
+    for (i = 0; i < count; i++)
+        cv_rect(238 - (int32_t)count * 6 + (int32_t)i * 6,
+                y + 6, 4, 4, i == sel ? acc : C_DIM);
 }
 
 UI_SMALL static void note_name(char *b, uint32_t n)
