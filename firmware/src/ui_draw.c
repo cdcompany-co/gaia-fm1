@@ -253,6 +253,52 @@ UI_SMALL static void graph_steps(const track_t *t, uint16_t c)
  * the playhead a line. The rows follow the note under edit when the pattern spans more than 18 semitones */
 /* GAIA - BHUMI Flower Power */
 
+/* GAIA - animated note blossom */
+static void gaia_note_bloom(int32_t x,
+                            int32_t y,
+                            uint32_t age,
+                            uint32_t duration,
+                            uint16_t color)
+{
+    uint32_t k;
+    uint32_t growth = 256u;
+    uint32_t phase = fm1_ms / 20u;
+
+    /* Open gradually */
+    if (age < 180u)
+        growth = age * 256u / 180u;
+
+    /* Close near the end */
+    if (duration > age &&
+        duration - age < 100u) {
+        uint32_t closing =
+            (duration - age) * 256u / 100u;
+
+        if (closing < growth)
+            growth = closing;
+    }
+
+    int32_t radius = 1 + growth * 4u / 256u;
+    int32_t petal = 1 + growth / 128u;
+
+    /* Six expanding petals */
+    for (k = 0; k < 6u; k++) {
+        uint32_t a =
+            (k * 1024u / 6u + phase) & 1023u;
+
+        int32_t px = x +
+            SINE[(a + 256u) & 1023u]
+            * radius / 32768;
+
+        int32_t py = y +
+            SINE[a] * radius / 32768;
+
+        te_disc(px, py, petal, color);
+    }
+
+    te_disc(x, y, 2, RGB(245, 198, 92));
+    cv_pset(x, y, RGB(255, 235, 180));
+}
 static void gaia_flower_landscape(int32_t top,
                                  int32_t bot)
 {
@@ -362,6 +408,19 @@ UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
     int32_t lo = 127, hi = 0, x0 = 22, w = 240 - 22 - 2, top = 14, bot = H_GRAPH - 4 - (ui.sheet ? 18 : 0), rh, sel_note = last_note, cx;
     const step_t *cs = &t->step[ui.cursor];
     char b[12];
+    /* Flower Power playback timing */
+static uint32_t bloom_step = 0xFFFFu;
+static uint32_t bloom_track = 0xFFFFu;
+static uint32_t bloom_start;
+
+if (!song.playing) {
+    bloom_step = 0xFFFFu;
+} else if (bloom_step != t->seq_idx ||
+           bloom_track != song.sel) {
+    bloom_step = t->seq_idx;
+    bloom_track = song.sel;
+    bloom_start = fm1_ms;
+}
     if (nv > len)
         nv = len;
     v0 = ui.cursor / nv * nv;
@@ -400,12 +459,15 @@ UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
         if (!pc) {
             note_name(b, i);
             cv_text(0, y + rh / 2 - 6, &FONT_S, b, C_DIM);
-            cv_rect(x0, y + rh - 1, w, 1, C_GRAY);
+            cv_rect(x0, y + rh - 1, w, 1,
+        RGB(65, 75, 70));
         }
     }
     for (i = 0; i <= nv; i++)                           /* the beats (4 steps), a tick on each step */
         if (i % 4u == 0u)
-            cv_rect(x0 + (int32_t)i * w / (int32_t)nv, top, 1, bot - top, i % 16u ? C_DIM : C_GRAY);
+            cv_rect(x0 + (int32_t)i * w / (int32_t)nv, top, 1, bot - top, i % 16u
+    ? RGB(35, 45, 45)
+    : RGB(75, 85, 75));
         else if (nv <= 32u)
             cv_rect(x0 + (int32_t)i * w / (int32_t)nv, bot + 1, 1, 2, C_DIM);
     for (i = 0; i < len; i++) {                         /* the notes (one starting before the view: its part in it) */
@@ -437,24 +499,35 @@ uint16_t flower_col =
 
 cv_rect(xa, y, xb - xa, rh - 1,
         f ? flower_col : TE_DIM[song.sel & 3u]);
-            /* Flower Power - blooming notes */
+            /* Flower Power - animated blossoms */
 if (song.playing &&
     t->seq_idx >= i &&
     t->seq_idx < i + n &&
-    xb - xa >= 7 &&
-    rh >= 5 &&
+    xb - xa >= 5 &&
+    rh >= 4 &&
     f >= 2u) {
+
+    uint32_t bpm = song.g[G_BPM] > 0
+        ? song.g[G_BPM] : 120u;
+
+    uint32_t step_ms = 15000u / bpm;
+
+    uint32_t age =
+        (t->seq_idx - i) * step_ms
+        + (fm1_ms - bloom_start);
+
+    uint32_t duration = n * step_ms;
+
+    if (age >= duration)
+        age = duration - 1u;
 
     int32_t fx = xa + (xb - xa) / 2;
     int32_t fy = y + (rh - 1) / 2;
 
-    uint16_t petal = RGB(255, 225, 160);
-
-    cv_pset(fx - 1, fy, petal);
-    cv_pset(fx + 1, fy, petal);
-    cv_pset(fx, fy - 1, petal);
-    cv_pset(fx, fy + 1, petal);
-    cv_pset(fx, fy, RGB(245, 150, 65));
+    gaia_note_bloom(
+    fx, fy, age, duration,
+    flower_col
+);
 }
             if (f == 1u && rh > 4)                      /* SOFT: hollow */
                 cv_rect(xa + 1, y + 1, xb - xa - 2, rh - 3, C_BLACK);
@@ -586,7 +659,7 @@ UI_SMALL static uint32_t graph_signature(void)
             h ^= (uint32_t)project_used(i) << (20u + i);
     if (pg->graph == GR_STEPS || pg->graph == GR_ROLL) {
         if (pg->graph == GR_ROLL)
-    h = h * 31u + fm1_ms / 80u;
+    h = h * 31u + fm1_ms / 50u;
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (pg->graph == GR_ROLL)                    /* (2.7.2 NOTES: the note under edit, the zoom, the sheet) */
             h ^= ui.note_k * 104729u + ui.zoom * 7u + ui.sheet * 977u + (uint32_t)t->micro[ui.cursor] * 31337u +
