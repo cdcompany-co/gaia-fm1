@@ -89,7 +89,7 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
             }
         }
 
-        s /= 12;
+        s /= 4;
 
         s = s * (int32_t)
             ((duration - t) * 256u / duration)
