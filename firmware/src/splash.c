@@ -57,7 +57,7 @@ UI_SMALL static void sloop_splash(void)
     lcd_fill(0, 0, 240, 240, C_BLACK);
     sloop_logo_draw(10);
 
-    const char *v = "0.2.0 ALPHA";
+    const char *v = "0.2.1 ALPHA";
 
     cv_begin(240, 36, C_BLACK);
 
