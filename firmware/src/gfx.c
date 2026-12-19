@@ -168,7 +168,7 @@ static void palette_set(uint32_t i)              /* built-in palette i, or the t
     int cu = theme_shown();
     for (k = 0; k < 5u; k++)
         pal[k] = cu ? theme.c[k] : PALETTES[i % NPALETTES].c[k];
-    pal_bg = cu ? theme.bg : (i % NPALETTES == 0u ? RGB(24, 39, 31) : 0u);
+    pal_bg = cu ? theme.bg : (i % NPALETTES == 0u ? RGB(8, 12, 8) : 0u);
     pal_hi = cu ? theme.hi : (i % NPALETTES == 0u ? RGB(245, 198, 92) : 0xFFFFu);
     for (k = 0; k < 4u; k++)
         te_g[k] = te_gray(TE_G_DEF[k]);
