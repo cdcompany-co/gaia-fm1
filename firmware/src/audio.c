@@ -51,9 +51,10 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
         if (gaia_boot_active) {
     uint32_t pos = gaia_boot_phase / FS;
 
-    if (pos < sizeof gaia_boot_pcm) {
-        int32_t s = (int32_t)gaia_boot_pcm[pos] * 128;
-
+    if (pos < GAIA_BOOT_SAMPLES) {
+    uint32_t packed = gaia_boot_pcm[pos >> 1];
+    uint32_t nibble = (packed >> ((pos & 1u) * 4u)) & 15u;
+    int32_t s = ((int32_t)nibble - 8) * 2048;
         out[2u * i] = s;
         out[2u * i + 1u] = s;
 
