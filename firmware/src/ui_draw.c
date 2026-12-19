@@ -470,19 +470,34 @@ if (!song.playing) {
     : RGB(75, 85, 75));
         else if (nv <= 32u)
             cv_rect(x0 + (int32_t)i * w / (int32_t)nv, bot + 1, 1, 2, C_DIM);
-    for (i = 0; i < len; i++) {                         /* the notes (one starting before the view: its part in it) */
+        for (i = 0; i < len; i++) {
         const step_t *st = &t->step[i];
-        uint32_t n = note_len(t, i), f;
+        uint32_t n, f;
         int32_t xa, xb, y;
-        if (!step_on(st) || i + n <= v0 || i >= v0 + nv)
+
+        if (!step_on(st) || i >= v0 + nv)
             continue;
-        xa = x0 + ((int32_t)i - (int32_t)v0) * w / (int32_t)nv + 1;
-        xb = x0 + ((int32_t)(i + n) - (int32_t)v0) * w / (int32_t)nv - 1;
-        xa = xa < x0 ? x0 : xa;
-        xb = xb > x0 + w ? x0 + w : xb;
+
         for (j = 0; j < st->n; j++) {
+            if (st->flags & SF_CONT(j))
+                continue;
+
             if (st->note[j] < lo || st->note[j] > hi)
                 continue;
+
+            n = span_len(t, i, &st->note[j], 1u);
+
+            if (i + n <= v0)
+                continue;
+
+            xa = x0 + ((int32_t)i - (int32_t)v0)
+                * w / (int32_t)nv + 1;
+
+            xb = x0 + ((int32_t)(i + n) - (int32_t)v0)
+                * w / (int32_t)nv - 1;
+
+            xa = xa < x0 ? x0 : xa;
+            xb = xb > x0 + w ? x0 + w : xb;
             y = bot - ((int32_t)st->note[j] - lo + 1) * rh + 1;
             f = note_force(st, j);
             static const uint16_t flower_colors[6] = {
