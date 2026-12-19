@@ -841,6 +841,100 @@ UI_SMALL static uint32_t gaia_span_set_one(
 
     return j - i;
 }
+/* GAIA: transpose notes without changing their duration */
+UI_SMALL static int gaia_pitch_shift(
+    track_t *t, uint32_t i, uint32_t selected,
+    int32_t delta, int whole)
+{
+    uint8_t old[4], next[4];
+    uint32_t dur[4];
+    uint32_t n = 0, j, k, a, b, end = i + 1u;
+    step_t *start = &t->step[i];
+
+    if (!sp_on(start) || !delta)
+        return 0;
+
+    for (k = 0; k < start->n; k++) {
+        if (start->flags & SF_CONT(k))
+            continue;
+
+        if (!whole && k != selected)
+            continue;
+
+        int32_t p = (int32_t)start->note[k] + delta;
+
+        if (p < 1 || p > 127)
+            return 0;
+
+        old[n] = start->note[k];
+        next[n] = (uint8_t)p;
+        dur[n] = span_len(t, i, &old[n], 1u);
+
+        if (i + dur[n] > end)
+            end = i + dur[n];
+
+        n++;
+    }
+
+    if (!n)
+        return 0;
+
+    /* Check for pitch collisions before changing anything. */
+    for (j = i; j < end; j++) {
+        const step_t *st = &t->step[j];
+
+        if (!sp_on(st))
+            continue;
+
+        for (a = 0; a < st->n; a++) {
+            uint32_t p = st->note[a];
+
+            for (k = 0; k < n; k++) {
+                if (j - i < dur[k] && p == old[k] &&
+                    (j == i || (st->flags & SF_CONT(a)))) {
+                    p = next[k];
+                    break;
+                }
+            }
+
+            for (b = a + 1u; b < st->n; b++) {
+                uint32_t q = st->note[b];
+
+                for (k = 0; k < n; k++) {
+                    if (j - i < dur[k] && q == old[k] &&
+                        (j == i || (st->flags & SF_CONT(b)))) {
+                        q = next[k];
+                        break;
+                    }
+                }
+
+                if (p == q)
+                    return 0;
+            }
+        }
+    }
+
+    /* Move attacks and their sustained continuations. */
+    for (j = i; j < end; j++) {
+        step_t *st = &t->step[j];
+
+        if (!sp_on(st))
+            continue;
+
+        for (a = 0; a < st->n; a++) {
+            for (k = 0; k < n; k++) {
+                if (j - i < dur[k] &&
+                    st->note[a] == old[k] &&
+                    (j == i || (st->flags & SF_CONT(a)))) {
+                    st->note[a] = next[k];
+                    break;
+                }
+            }
+        }
+    }
+
+    return 1;
+}
 /* (2.7.1) several notes held while recording (POLY): each goes on until its own key is let go. A note recorded over a
  * held one makes its step a NOTE of the held ones going on + the new one (as over a pattern's held notes, above); one let
  * go while others are held ends there: the step it ends on becomes a NOTE of the others only, all going on (hold_restart),
