@@ -470,17 +470,24 @@ UI_SMALL static void step_edit(uint32_t slot, int32_t steps)
         st->flags &= (uint8_t)~SF_CONT(k);               /* (2.7: a new pitch starts here, not held over from before) */
         last_note = st->note[k];
         break;
-        case 2: /* GAIA: selected note length */
-        if (step_on(st) && k < st->n) {
-            uint32_t was = gaia_note_span(t, ui.cursor, k), n;
+            case 2: /* GAIA: individual note length */
+        if (step_on(st) && k < st->n &&
+            !(st->flags & SF_CONT(k))) {
+
+            uint32_t was = gaia_note_span(t, ui.cursor, k);
+            uint32_t want = (uint32_t)clamp(
+                (int32_t)was + steps, 1, NSTEP);
+            uint32_t n;
+
             note_mark();
-
             fm1_irq_off();
-            n = gaia_note_span_set(
-                t, ui.cursor, k,
-                (uint32_t)clamp((int32_t)was + steps, 1, NSTEP));
-            fm1_irq_on();
 
+            if (t->p[P_VOICE] == V_POLY)
+                n = gaia_note_span_set(t, ui.cursor, k, want);
+            else
+                n = note_span_set(t, ui.cursor, want);
+
+            fm1_irq_on();
             sync_reload = 1;
 
             if (steps > 0 && n == was)
@@ -964,6 +971,42 @@ UI_SMALL static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_
         lk_r++;
         used[held] = 1;
         layer_key(e >> 8, e & 31u, (e >> 7) & 1u);
+    }
+        /* GAIA: EDIT + KNOB 3 adjusts the entire chord */
+    if (held == LY_ERASE && on_notes_page() && !ui.sheet) {
+        int32_t delta = panel_enc(EN_K3);
+
+        if (delta) {
+            track_t *t = TSEL;
+            step_t *st = &t->step[ui.cursor];
+            uint32_t k;
+
+            used[held] = 1;
+            ui.layer_used = 1;
+
+            if (step_on(st) && t->p[P_VOICE] == V_POLY) {
+                note_mark();
+                fm1_irq_off();
+
+                for (k = 0; k < st->n; k++) {
+                    if (st->flags & SF_CONT(k))
+                        continue;
+
+                    uint32_t was =
+                        gaia_note_span(t, ui.cursor, k);
+
+                    gaia_note_span_set(
+                        t, ui.cursor, k,
+                        (uint32_t)clamp(
+                            (int32_t)was + delta, 1, NSTEP));
+                }
+
+                fm1_irq_on();
+                sync_reload = 1;
+                ui.force = 1;
+                ui_message("CHORD LENGTH");
+            }
+        }
     }
     layer_knobs(held);
     if (ui.layer_used)
