@@ -247,10 +247,14 @@ static void gaia_studio_update(void)
     if (dt > 100u)
         dt = 16u;
 
-    uint32_t target = gaia_audio_energy * 3u;
+uint32_t target = gaia_audio_energy * 3u;
 
-    if (target > 1023u)
-        target = 1023u;
+/* Maintain ecosystem activity during playback */
+if (song.playing && target < 420u)
+    target = 420u;
+
+if (target > 1023u)
+    target = 1023u;
 
     if (gaia_studio_energy < target)
         gaia_studio_energy +=
