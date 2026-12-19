@@ -10,7 +10,7 @@ import math
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps, ImageFont
 
 BLUE, GREEN, YELLOW, ORANGE = (40, 124, 255), (30, 204, 112), (255, 198, 24), (255, 98, 26)
 WHITE, BLACK = (242, 242, 242), (0, 0, 0)
@@ -182,13 +182,58 @@ def rgb565(c):
     r, g, b = c
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
+def render_gaia():
+    bg = (35, 57, 43)
+    cream = (231, 223, 196)
+
+    im = Image.new("RGB", (240, 188), bg)
+
+    icon_path = (
+        Path(__file__).resolve().parent.parent
+        / "assets" / "logo" / "gaia-icon.JPEG"
+    )
+
+    icon = Image.open(icon_path).convert("L")
+    mask = ImageOps.invert(icon)
+    mask = mask.resize((112, 112), Image.LANCZOS)
+
+    im.paste(cream, (64, 8, 176, 120), mask)
+
+    d = ImageDraw.Draw(im)
+
+    title_font = ImageFont.load_default(size=34)
+    brand_font = ImageFont.load_default(size=12)
+
+    d.text(
+        (120, 143), "G A I A",
+        font=title_font,
+        fill=cream,
+        anchor="mm"
+    )
+
+    d.text(
+        (120, 172), "CDCOMPANY",
+        font=brand_font,
+        fill=cream,
+        anchor="mm"
+    )
+
+    return im
+
+
 
 def splash_header(path):
-    im = render("v", SPLASH_W, SPLASH_H, SPLASH_K)
-    # a fixed palette: black, and each logo colour at 1/3, 2/3 and full (the anti-aliased edges)
-    cols = [BLACK]
-    for c in (WHITE, BLUE, GREEN, YELLOW, ORANGE):
-        cols += [tuple(round(v * f) for v in c) for f in (1 / 3, 2 / 3, 1.0)]
+    im = render_gaia()
+    bg = (35, 57, 43)
+    cream = (231, 223, 196)
+
+    cols = [
+        tuple(
+            round(bg[j] + (cream[j] - bg[j]) * i / 15)
+            for j in range(3)
+        )
+        for i in range(16)
+    ]
     src = im.tobytes()
     px = []
     cache = {}
