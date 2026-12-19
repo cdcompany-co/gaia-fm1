@@ -236,7 +236,31 @@ UI_SMALL static uint32_t note_span_set(track_t *t, uint32_t i, uint32_t want)
         return note_set_len(t, i, want);
     return span_set(t, i, s, ns, want);
 }
+/* GAIA: selected note duration */
+UI_SMALL static uint32_t gaia_note_span(
+    const track_t *t, uint32_t i, uint32_t k)
+{
+    const step_t *st = &t->step[i];
 
+    if (!step_on(st) || k >= st->n)
+        return 1u;
+
+    uint8_t pitch = st->note[k];
+    return span_len(t, i, &pitch, 1u);
+}
+
+UI_SMALL static uint32_t gaia_note_span_set(
+    track_t *t, uint32_t i, uint32_t k,
+    uint32_t want)
+{
+    step_t *st = &t->step[i];
+
+    if (!step_on(st) || k >= st->n)
+        return 1u;
+
+    return gaia_span_set_one(
+        t, i, st->note[k], want);
+}
 /* a synth step's velocity as it plays (seq.c step_vel: ACC 127, else its VEL, 96 when 0, through its first note's level) */
 UI_SMALL static uint32_t step_vel_shown(const step_t *st)
 {
@@ -363,34 +387,22 @@ UI_SMALL static void note_del_one(step_t *st, uint32_t k)   /* note k out of a c
     st->flags = (uint8_t)((st->flags & ~SF_CONT_ALL) | c * SF_CONT0);
     st->n--;
 }
-UI_SMALL static void note_del(track_t *t, uint32_t i, uint32_t k)   /* one note of a chord; the last one: the step */
+UI_SMALL static void note_del(
+    track_t *t, uint32_t i, uint32_t k)
 {
     step_t *st = &t->step[i];
-    uint32_t j, c;
-    if (!step_on(st))
+
+    if (!step_on(st) || k >= st->n)
         return;
+
+    gaia_note_span_set(t, i, k, 1u);
+
     if (st->n <= 1u) {
-        note_span_set(t, i, 1);                         /* (its TIEs: RESTs; 2.8.3: where it went on under others, out) */
         step_clear(st);
         return;
     }
-    {   /* (2.8.3) one note of a chord: the chord back to one step, then the others as long again (its going on: gone) */
-        uint32_t w = note_span(t, i);
-        if (w > 1u && w != note_len(t, i)) {
-            note_span_set(t, i, 1);
-            note_del_one(st, k);
-            note_span_set(t, i, w);
-            return;
-        }
-    }
-    for (j = k; j + 1u < st->n; j++)
-        st->note[j] = st->note[j + 1u];
-    st->lvl = drop2(st->lvl, k);
-    st->rat = drop2(st->rat, k);
-    c = (st->flags & SF_CONT_ALL) / SF_CONT0;
-    c = (c & ((1u << k) - 1u)) | ((c >> (k + 1u)) << k);
-    st->flags = (uint8_t)((st->flags & ~SF_CONT_ALL) | c * SF_CONT0);
-    st->n--;
+
+    note_del_one(st, k);
 }
 UI_SMALL static int step_free(const track_t *t, uint32_t i)   /* nothing there: no note, no TIE */
 {
