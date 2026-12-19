@@ -232,6 +232,83 @@ UI_SMALL static void swing_str(char *b, int32_t v)            /* 0 straight .. 1
 }
 
 
+/* GAIA - Living Earth vegetation */
+
+static void gaia_leaf(int32_t x, int32_t y,
+                      int32_t d, uint32_t phase)
+{
+    int32_t s = SINE[phase & 1023u] / 16384;
+    int32_t k;
+
+    y = clamp(y, 19, 28);
+
+    cv_line(x, y, x + 3 + s, y + d * 3,
+            RGB(80, 112, 65));
+
+    x += 3 + s;
+    y += d * 3;
+
+    for (k = 0; k < 5; k++) {
+        int32_t w = k < 3 ? k : 4 - k;
+
+        cv_line(x + k - w, y + d * k,
+                x + k + w, y + d * k,
+                RGB(110, 155, 75));
+    }
+
+    cv_line(x, y, x + 4, y + d * 4,
+            RGB(175, 200, 120));
+}
+
+static void gaia_flower(int32_t x, int32_t y,
+                        uint32_t phase,
+                        uint16_t petal)
+{
+    int32_t s = SINE[phase & 1023u] / 16384;
+    int32_t r = song.playing ?
+        3 + (SINE[(phase * 2u) & 1023u] > 0) : 3;
+
+    cv_line(x, y, x + s, y - 7,
+            RGB(100, 145, 75));
+
+    x += s;
+    y -= 7;
+
+    te_disc(x, y - r, 2, petal);
+    te_disc(x - r, y - 1, 2, petal);
+    te_disc(x + r, y - 1, 2, petal);
+    te_disc(x - 2, y + r, 2, petal);
+    te_disc(x + 2, y + r, 2, petal);
+
+    te_disc(x, y, 2, RGB(245, 198, 92));
+}
+
+static void gaia_mushroom(int32_t x, int32_t y,
+                          uint32_t phase)
+{
+    int32_t s = SINE[phase & 1023u] / 16384;
+
+    uint16_t cap = RGB(180, 90, 65);
+    uint16_t cream = RGB(241, 223, 181);
+
+    cv_line(x, y, x + s, y - 6, cream);
+    cv_line(x + 1, y, x + s + 1, y - 6, cream);
+
+    x += s;
+    y -= 6;
+
+    cv_rect(x - 2, y - 4, 5, 1, cap);
+    cv_rect(x - 4, y - 3, 9, 2, cap);
+    cv_rect(x - 5, y - 1, 11, 2, cap);
+
+    cv_rect(x - 4, y + 1, 9, 1,
+            RGB(100, 70, 56));
+
+    cv_pset(x - 2, y - 3, cream);
+    cv_pset(x + 2, y - 2, cream);
+    cv_pset(x - 4, y, cream);
+}
+
 /* GAIA - Living Earth intertwined vines */
 static void gaia_track_vine(uint32_t track,
                             uint32_t phase,
@@ -246,7 +323,9 @@ static void gaia_track_vine(uint32_t track,
         uint32_t a = (uint32_t)x * 15u +
                      track * 213u;
 
-        int32_t wave = SINE[a & 1023u];
+        int32_t wave =
+    SINE[a & 1023u] * 3 / 4 +
+    SINE[(a * 2u + track * 137u) & 1023u] / 4;
 
         int32_t sway =
             SINE[(phase + a / 3u) & 1023u]
@@ -262,27 +341,13 @@ static void gaia_track_vine(uint32_t track,
             cv_line(px, py, x, y, stem);
             cv_line(px, py + 1, x, y + 1, stem);
 
-            /* Alternating leaves */
-            if (x % 18 == 2) {
-                int32_t d =
-                    ((x / 18 + track) & 1u) ? 1 : -1;
+            
+/* Organic vegetation */
+if (x % 24 == 8 && x > 32 && x < 224) {
+    int32_t d = y > 23 ? -1 : 1;
 
-                int32_t lx = x + 3;
-                int32_t ly = y + d * 4;
-
-                cv_line(x, y, lx, ly, stem);
-
-                cv_line(lx - 1, ly,
-                        lx + 2, ly + d * 2,
-                        RGB(135, 169, 107));
-
-                cv_line(lx, ly - d,
-                        lx + 3, ly + d,
-                        RGB(100, 145, 75));
-
-                cv_pset(lx + 1, ly,
-                        RGB(169, 195, 125));
-            }
+    gaia_leaf(x, y, d, phase + (uint32_t)x * 7u);
+}
         }
 
         px = x;
@@ -365,6 +430,33 @@ h = h * 31u + gaia_phase / 16u;
         if (!silent)
             cv_rect(198, 23, (int32_t)level * 38 / 127, 5, selected ? col : TE_G3);
       gaia_track_vine(i, gaia_phase, 1u);
+      
+/* Each track has its own vegetation */
+switch (i) {
+    case 0:
+        gaia_flower(176, 33, gaia_phase,
+                          RGB(233, 157, 187));
+        break;
+
+    case 1:
+        gaia_mushroom(216, 34, gaia_phase);
+        gaia_mushroom(229, 32, gaia_phase + 180u);
+        break;
+
+    case 2:
+        gaia_flower(154, 33, gaia_phase + 240u,
+                          RGB(169, 155, 213));
+        gaia_flower(188, 33, gaia_phase + 480u,
+                          RGB(131, 197, 221));
+        break;
+
+    case 3:
+        gaia_mushroom(48, 34, gaia_phase + 320u);
+        gaia_flower(218, 33, gaia_phase + 120u,
+                          RGB(245, 198, 92));
+        break;
+}
+
       if (song.playing && pos / 16u == bank)
     cv_rect(34 + (int32_t)(pos % 16u) * 10,
             31, 8, 2, C_WHITE);
