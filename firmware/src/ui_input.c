@@ -1011,7 +1011,9 @@ UI_SMALL static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_
     layer_knobs(held);
     if (ui.layer_used)
         used[held] = 1;
-    if (ui.layer == LY_PLAY && (used[held] || now - t0[held] >= SHOW_MS)) {
+    if (ui.layer == LY_PLAY &&
+    !(held == LY_ERASE && on_notes_page() && !ui.sheet) &&
+    (used[held] || now - t0[held] >= SHOW_MS)) {
         ui.layer = (uint8_t)held;                         /* show it (not for a quick tap) */
         if (held == LY_STEP && (uint32_t)ui.step_page * 16u >= trk_len(TSEL))
             ui.step_page = 0;
