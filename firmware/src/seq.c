@@ -766,7 +766,81 @@ UI_SMALL static uint32_t span_set(track_t *t, uint32_t i, const uint8_t *s, uint
         chain_end(t, j, oc, no);
     return n;
 }
+/* GAIA: independent polyphonic note length */
+UI_SMALL static uint32_t gaia_span_set_one(
+    track_t *t, uint32_t i, uint8_t pitch,
+    uint32_t want)
+{
+    uint32_t len = trk_len(t);
+    uint32_t cur = span_len(t, i, &pitch, 1u);
+    uint32_t j, k, n;
+    uint8_t c[4];
 
+    span_why = 3;
+    want = (uint32_t)clamp(want, 1, len - i);
+
+    if (want == cur)
+        return cur;
+
+    /* Expand shared ties before editing one pitch. */
+    for (j = i + 1u; j < len; j++) {
+        step_t *st = &t->step[j];
+
+        if (st->time != ST_TIE)
+            continue;
+
+        n = chain_notes(t, j, c);
+
+        if (!n || n > 4u)
+            continue;
+
+        memset(st, 0, sizeof *st);
+        st->time = ST_NOTE;
+        st->n = (uint8_t)n;
+
+        for (k = 0; k < n; k++) {
+            st->note[k] = c[k];
+            st->flags |= (uint8_t)SF_CONT(k);
+        }
+    }
+
+    if (want < cur) {
+        for (j = i + want; j < i + cur; j++)
+            span_drop(&t->step[j], &pitch, 1u);
+
+        return want;
+    }
+
+    for (j = i + cur; j < i + want; j++) {
+        step_t *st = &t->step[j];
+
+        if (sp_on(st)) {
+            if (t->p[P_VOICE] != V_POLY) {
+                span_why = 2;
+                break;
+            }
+
+            if (span_in(st->note, st->n, pitch) ||
+                st->rat || (st->flags & SF_SLIDE)) {
+                span_why = 0;
+                break;
+            }
+
+            if (st->n >= 4u) {
+                span_why = 1;
+                break;
+            }
+        } else {
+            memset(st, 0, sizeof *st);
+            st->time = ST_NOTE;
+        }
+
+        st->flags |= (uint8_t)SF_CONT(st->n);
+        st->note[st->n++] = pitch;
+    }
+
+    return j - i;
+}
 /* (2.7.1) several notes held while recording (POLY): each goes on until its own key is let go. A note recorded over a
  * held one makes its step a NOTE of the held ones going on + the new one (as over a pattern's held notes, above); one let
  * go while others are held ends there: the step it ends on becomes a NOTE of the others only, all going on (hold_restart),
