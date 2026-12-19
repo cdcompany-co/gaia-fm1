@@ -40,19 +40,35 @@ static volatile uint32_t t5_nested_ticks;              /* TIMER4 ticks TIMER5 sp
 static int16_t scope_buf[SCOPE_N], scope_bufr[SCOPE_N];   /* left, right (the visualiser): the mix at full level */
 static uint32_t scope_w;
 
+/* GAIA - Living Earth audio activity */
+static volatile uint32_t gaia_audio_energy;
+
 static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 -> 24 bit */
 {
     uint32_t i;
-    mix_block(out, n);
+uint32_t gaia_peak = 0;
+
+mix_block(out, n);
 #if FELUCCA_UAC
     uac_tap(usb_full_now ? usb_out : out, n);           /* the USB audio input: the master output, or at full level */
 #endif
     for (i = 0; i < n; i++) {
         if (i & 1u)
-        {
-            scope_bufr[scope_w & (SCOPE_N - 1u)] = vis_tap[2u * i + 1u];   /* (fx.c: MASTER all the way up) */
-            scope_buf[scope_w++ & (SCOPE_N - 1u)] = vis_tap[2u * i];
-        }
+{
+    int32_t gl = vis_tap[2u * i];
+    int32_t gr = vis_tap[2u * i + 1u];
+
+    scope_bufr[scope_w & (SCOPE_N - 1u)] = gr;
+    scope_buf[scope_w++ & (SCOPE_N - 1u)] = gl;
+
+    /* Measure stereo audio activity */
+    uint32_t al = (uint32_t)(gl < 0 ? -gl : gl);
+    uint32_t ar = (uint32_t)(gr < 0 ? -gr : gr);
+    uint32_t peak = al > ar ? al : ar;
+
+    if (peak > gaia_peak)
+        gaia_peak = peak;
+}
         if (gaia_boot_active) {
     static const uint32_t hz10[5] = {
         1308, 1960, 3296, 4939, 5873
@@ -107,6 +123,23 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
 out[2u * i] <<= OUT_SHIFT;
 out[2u * i + 1u] <<= OUT_SHIFT;
     }
+
+    /* GAIA - smooth audio activity envelope */
+    if (gaia_peak > 32767u)
+        gaia_peak = 32767u;
+
+    if (gaia_peak < 64u)
+        gaia_peak = 0;
+
+    uint32_t target = gaia_peak >> 5;
+    uint32_t energy = gaia_audio_energy;
+
+    if (target > energy)
+        energy += (target - energy + 3u) / 4u;
+    else
+        energy -= (energy - target + 255u) / 256u;
+
+    gaia_audio_energy = energy;
 }
 
 /* overload: shed_voice (voice.c) */
