@@ -846,7 +846,7 @@ UI_SMALL static int gaia_pitch_shift(
     track_t *t, uint32_t i, uint32_t selected,
     int32_t delta, int whole)
 {
-    uint8_t old[4], next[4];
+    uint8_t old[4], next[4], slots[4];
     uint32_t dur[4];
     uint32_t n = 0, j, k, a, b, end = i + 1u;
     step_t *start = &t->step[i];
@@ -866,7 +866,8 @@ UI_SMALL static int gaia_pitch_shift(
         if (p < 1 || p > 127)
             return 0;
 
-        old[n] = start->note[k];
+        slots[n] = (uint8_t)k;
+old[n] = start->note[k];
         next[n] = (uint8_t)p;
         dur[n] = span_len(t, i, &old[n], 1u);
 
@@ -878,6 +879,14 @@ UI_SMALL static int gaia_pitch_shift(
 
     if (!n)
         return 0;
+
+        /* Protect ambiguous sustained duplicate pitches. */
+    if (!whole && dur[0] > 1u) {
+        for (a = 0; a < start->n; a++) {
+            if (a != slots[0] && start->note[a] == old[0])
+                return 0;
+        }
+    }
 
     /* Check for pitch collisions before changing anything. */
     for (j = i; j < end; j++) {
@@ -891,7 +900,8 @@ UI_SMALL static int gaia_pitch_shift(
 
             for (k = 0; k < n; k++) {
                 if (j - i < dur[k] && p == old[k] &&
-                    (j == i || (st->flags & SF_CONT(a)))) {
+                    (j == i ? a == slots[k] :
+                    (st->flags & SF_CONT(a)))) {
                     p = next[k];
                     break;
                 }
@@ -902,13 +912,14 @@ UI_SMALL static int gaia_pitch_shift(
 
                 for (k = 0; k < n; k++) {
                     if (j - i < dur[k] && q == old[k] &&
-                        (j == i || (st->flags & SF_CONT(b)))) {
+                        (j == i ? b == slots[k] :
+                        (st->flags & SF_CONT(b)))) {
                         q = next[k];
                         break;
                     }
                 }
 
-                if (p == q)
+                if (p == q && st->note[a] != st->note[b])
                     return 0;
             }
         }
@@ -925,7 +936,8 @@ UI_SMALL static int gaia_pitch_shift(
             for (k = 0; k < n; k++) {
                 if (j - i < dur[k] &&
                     st->note[a] == old[k] &&
-                    (j == i || (st->flags & SF_CONT(a)))) {
+                    (j == i ? a == slots[k] :
+                    (st->flags & SF_CONT(a)))) {
                     st->note[a] = next[k];
                     break;
                 }
