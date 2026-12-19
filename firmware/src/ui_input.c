@@ -343,7 +343,7 @@ UI_SMALL static void note_sheet_knob(uint32_t slot, int32_t steps)
     step_t *st = &t->step[ui.cursor];
     uint32_t row = ui.sheet - 1u;
     if (slot == 0u) {
-        ui.sheet = (uint8_t)(1 + clamp((int32_t)row + steps, 0, 5));
+        ui.sheet = (uint8_t)(1 + clamp((int32_t)row + steps, 0, 6));
         ui.sheet_last = (uint8_t)(ui.sheet - 1u);          /* (2.8.1) reopen on this row next time */
         return;
     }
@@ -397,11 +397,44 @@ UI_SMALL static void note_sheet_do(void)               /* OCT+ tapped in the she
         ui.sheet = 4;                                     /* (MOVE: KNOB 2 moves the copy) */
         ui_message("COPIED");
     } else if (row == 5u) {
-        note_del(t, ui.cursor, ui.note_k);
-        cursor_fix();
-        ui.sheet = 0;
-        ui_message("NOTE DELETED");
+    note_del(t, ui.cursor, ui.note_k);
+    cursor_fix();
+    ui.sheet = 0;
+    ui_message("NOTE DELETED");
+
+} else if (row == 6u) {
+    step_t *st = &t->step[ui.cursor];
+
+    if (t->p[P_VOICE]) {
+        ui_message("MONO: SET VOICE POLY");
+        return;
     }
+
+    if (st->n >= 4u) {
+        ui_message("STEP FULL: 4 NOTES");
+        return;
+    }
+
+    fm1_irq_off();
+
+    if (!step_on(st)) {
+        memset(st, 0, sizeof *st);
+        st->time = ST_NOTE;
+    }
+
+    uint32_t k = st->n;
+    st->note[k] = last_note;
+    st->flags &= (uint8_t)~SF_CONT(k);
+    st->n = (uint8_t)(k + 1u);
+    note_force_set(st, k, 3u);
+
+    ui.note_k = (uint8_t)k;
+
+    fm1_irq_on();
+
+    ui.sheet = 0;
+    ui_message("NOTE ADDED");
+}
     sync_reload = 1;
 }
 /* the NOTES page's knobs (SEQ > NOTES, synth tracks; the drum track has its grid) */
