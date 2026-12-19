@@ -44,7 +44,7 @@ typedef struct {
     uint16_t c[5];
 } palette_t;
 static const palette_t PALETTES[] = {
-    {"GREEN", {RGB(0, 40, 12), RGB(0, 84, 30), RGB(16, 140, 54), RGB(56, 200, 92), RGB(120, 255, 146)}},
+    {"BHUMI", {RGB(100, 70, 56), RGB(80, 112, 80), RGB(135, 169, 107), RGB(169, 155, 213), RGB(241, 223, 181)}},
     {"AMBER", {RGB(60, 26, 0), RGB(110, 50, 0), RGB(170, 82, 0), RGB(225, 120, 8), RGB(255, 166, 40)}},
     {"CYAN", {RGB(0, 30, 50), RGB(0, 62, 96), RGB(16, 112, 160), RGB(56, 172, 222), RGB(140, 222, 255)}},
     {"RED", {RGB(52, 8, 8), RGB(100, 18, 14), RGB(170, 36, 26), RGB(226, 64, 48), RGB(255, 112, 92)}},
@@ -168,17 +168,29 @@ static void palette_set(uint32_t i)              /* built-in palette i, or the t
     int cu = theme_shown();
     for (k = 0; k < 5u; k++)
         pal[k] = cu ? theme.c[k] : PALETTES[i % NPALETTES].c[k];
-    pal_bg = cu ? theme.bg : 0u;
-    pal_hi = cu ? theme.hi : 0xFFFFu;
+    pal_bg = cu ? theme.bg : (i % NPALETTES == 0u ? RGB(24, 39, 31) : 0u);
+    pal_hi = cu ? theme.hi : (i % NPALETTES == 0u ? RGB(245, 198, 92) : 0xFFFFu);
     for (k = 0; k < 4u; k++)
         te_g[k] = te_gray(TE_G_DEF[k]);
+        static const uint16_t BHUMI_TRK[4] = {
+        RGB(135, 169, 107),
+        RGB(131, 197, 221),
+        RGB(233, 157, 187),
+        RGB(245, 198, 92)
+    };
+
     for (k = 0; k < 4u; k++) {
-        TE_COL[k] = cu ? theme.trk[k] : TE_COL_DEF[k];
-        TE_MID[k] = cu ? rgb565_scale(theme.trk[k], 2u, 3u) : TE_MID_DEF[k];
-        TE_DIM[k] = cu ? rgb565_scale(theme.trk[k], 1u, 3u) : TE_DIM_DEF[k];
+        if (!cu && i % NPALETTES == 0u) {
+            TE_COL[k] = BHUMI_TRK[k];
+            TE_MID[k] = rgb565_scale(BHUMI_TRK[k], 2u, 3u);
+            TE_DIM[k] = rgb565_scale(BHUMI_TRK[k], 1u, 3u);
+        } else {
+            TE_COL[k] = cu ? theme.trk[k] : TE_COL_DEF[k];
+            TE_MID[k] = cu ? rgb565_scale(theme.trk[k], 2u, 3u) : TE_MID_DEF[k];
+            TE_DIM[k] = cu ? rgb565_scale(theme.trk[k], 1u, 3u) : TE_DIM_DEF[k];
+        }
     }
 }
-
 static inline uint16_t swap16(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
 
 static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
