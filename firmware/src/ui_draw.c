@@ -251,6 +251,111 @@ UI_SMALL static void graph_steps(const track_t *t, uint16_t c)
  * step and TIEs, its FORCE as its fill (GHOST dark, SOFT hollow, NORM / HARD full, ACC a white cap), a SLIDE's line to
  * the next; the note under edit outlined in white, its name over it; the C rows named on the left, the beats ruled;
  * the playhead a line. The rows follow the note under edit when the pattern spans more than 18 semitones */
+/* GAIA - BHUMI Flower Power */
+
+static void gaia_flower_landscape(int32_t top,
+                                 int32_t bot)
+{
+    int32_t x, k;
+    uint32_t phase = fm1_ms / 24u;
+
+    /* Third-eye sun */
+    int32_t sx = 120;
+    int32_t sy = top + 14;
+
+    for (k = 0; k < 12; k++) {
+        uint32_t a = (k * 1024u / 12u + phase) & 1023u;
+
+        int32_t dx = SINE[(a + 256u) & 1023u];
+        int32_t dy = SINE[a];
+
+        cv_line(
+            sx + dx * 10 / 32768,
+            sy + dy * 10 / 32768,
+            sx + dx * 14 / 32768,
+            sy + dy * 14 / 32768,
+            RGB(170, 105, 35)
+        );
+    }
+
+    te_disc(sx, sy, 9, RGB(190, 125, 45));
+
+    /* Closed eyes */
+    cv_line(sx - 5, sy + 1,
+            sx - 2, sy + 2, RGB(70, 40, 25));
+
+    cv_line(sx + 2, sy + 2,
+            sx + 5, sy + 1, RGB(70, 40, 25));
+
+    /* Third eye */
+    cv_line(sx - 3, sy - 4,
+            sx, sy - 6, RGB(70, 40, 25));
+
+    cv_line(sx, sy - 6,
+            sx + 3, sy - 4, RGB(70, 40, 25));
+
+    cv_line(sx - 3, sy - 4,
+            sx, sy - 2, RGB(70, 40, 25));
+
+    cv_line(sx, sy - 2,
+            sx + 3, sy - 4, RGB(70, 40, 25));
+
+    cv_pset(sx, sy - 4, C_WHITE);
+
+    /* Smile */
+    cv_line(sx - 3, sy + 5,
+            sx, sy + 6, RGB(70, 40, 25));
+
+    cv_line(sx, sy + 6,
+            sx + 3, sy + 5, RGB(70, 40, 25));
+
+    /* Layered mountain landscape */
+    for (x = 22; x < 238; x++) {
+
+        int32_t far = bot - 22
+            + SINE[(x * 19u) & 1023u] / 4096
+            + SINE[(x * 47u) & 1023u] / 8192;
+
+        int32_t near = bot - 13
+            + SINE[(x * 11u + 300u) & 1023u] / 4096;
+
+        int32_t hill = bot - 6
+            + SINE[(x * 8u) & 1023u] / 8192;
+
+        cv_line(x, far, x, bot - 1,
+                RGB(65, 48, 95));
+
+        cv_line(x, near, x, bot - 1,
+                RGB(40, 65, 100));
+
+        cv_line(x, hill, x, bot - 1,
+                RGB(45, 85, 45));
+    }
+
+    /* Meadow wildflowers */
+    for (x = 28; x < 234; x += 17) {
+        int32_t y = bot - 4;
+        int32_t sway =
+            SINE[(phase * 3u + x * 19u) & 1023u]
+            / 16384;
+
+        uint16_t petal = (x % 3 == 0)
+            ? RGB(233, 157, 187)
+            : (x % 3 == 1)
+            ? RGB(245, 198, 92)
+            : RGB(169, 155, 213);
+
+        cv_line(x, y, x + sway, y - 5,
+                RGB(100, 145, 75));
+
+        cv_pset(x + sway - 1, y - 5, petal);
+        cv_pset(x + sway + 1, y - 5, petal);
+        cv_pset(x + sway, y - 6, petal);
+        cv_pset(x + sway, y - 4, petal);
+        cv_pset(x + sway, y - 5,
+                RGB(245, 198, 92));
+    }
+}
 UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
 {
     uint32_t len = trk_len(t), nv = NV_ZOOM[clamp(1 + (int8_t)ui.zoom, 0, 3)], v0, i, j;
@@ -279,6 +384,7 @@ UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
     }
     lo = clamp(lo - 1, 0, 127), hi = clamp(hi + 1, 0, 127);
     rh = (bot - top) / (hi - lo + 1);
+    gaia_flower_landscape(top, bot);
     fmt_int(b, (int32_t)v0 + 1);
     str_cpy(b + str_len(b), "-", 2);
     fmt_int(b + str_len(b), (int32_t)(v0 + nv > len ? len : v0 + nv));
@@ -290,7 +396,7 @@ UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
         int32_t y = bot - ((int32_t)i - lo + 1) * rh;
         uint32_t pc = i % 12u;
         if ((0x54Au >> pc) & 1u)
-            cv_rect(x0, y, w, rh, TE_G1);
+    cv_rect(x0, y, w, 1, RGB(48, 40, 55));
         if (!pc) {
             note_name(b, i);
             cv_text(0, y + rh / 2 - 6, &FONT_S, b, C_DIM);
@@ -317,7 +423,39 @@ UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
                 continue;
             y = bot - ((int32_t)st->note[j] - lo + 1) * rh + 1;
             f = note_force(st, j);
-            cv_rect(xa, y, xb - xa, rh - 1, f ? c : TE_DIM[song.sel & 3u]);
+            static const uint16_t flower_colors[6] = {
+    RGB(233, 115, 155),
+    RGB(245, 170, 75),
+    RGB(245, 210, 92),
+    RGB(135, 190, 107),
+    RGB(131, 197, 221),
+    RGB(169, 135, 213)
+};
+
+uint16_t flower_col =
+    flower_colors[st->note[j] % 6u];
+
+cv_rect(xa, y, xb - xa, rh - 1,
+        f ? flower_col : TE_DIM[song.sel & 3u]);
+            /* Flower Power - blooming notes */
+if (song.playing &&
+    t->seq_idx >= i &&
+    t->seq_idx < i + n &&
+    xb - xa >= 7 &&
+    rh >= 5 &&
+    f >= 2u) {
+
+    int32_t fx = xa + (xb - xa) / 2;
+    int32_t fy = y + (rh - 1) / 2;
+
+    uint16_t petal = RGB(255, 225, 160);
+
+    cv_pset(fx - 1, fy, petal);
+    cv_pset(fx + 1, fy, petal);
+    cv_pset(fx, fy - 1, petal);
+    cv_pset(fx, fy + 1, petal);
+    cv_pset(fx, fy, RGB(245, 150, 65));
+}
             if (f == 1u && rh > 4)                      /* SOFT: hollow */
                 cv_rect(xa + 1, y + 1, xb - xa - 2, rh - 3, C_BLACK);
             if (f == 4u)                                /* ACC: a white cap */
@@ -447,6 +585,8 @@ UI_SMALL static uint32_t graph_signature(void)
         for (i = 0; i < 4u; i++)
             h ^= (uint32_t)project_used(i) << (20u + i);
     if (pg->graph == GR_STEPS || pg->graph == GR_ROLL) {
+        if (pg->graph == GR_ROLL)
+    h = h * 31u + fm1_ms / 80u;
         uint32_t ph = song.playing ? t->seq_idx : 0xFFFFu;
         if (pg->graph == GR_ROLL)                    /* (2.7.2 NOTES: the note under edit, the zoom, the sheet) */
             h ^= ui.note_k * 104729u + ui.zoom * 7u + ui.sheet * 977u + (uint32_t)t->micro[ui.cursor] * 31337u +
