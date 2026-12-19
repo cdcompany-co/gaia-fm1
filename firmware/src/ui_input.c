@@ -456,8 +456,9 @@ UI_SMALL static void step_edit(uint32_t slot, int32_t steps)
         for (; steps < 0; steps++)
             note_walk(-1);
         break;
-    case 1:                                               /* PITCH: the note's; an empty step gets your last note */
+        case 1: /* GAIA: individual pitch */
         note_mark();
+
         if (!step_on(st)) {
             memset(st, 0, sizeof *st);
             st->note[0] = last_note;
@@ -466,9 +467,21 @@ UI_SMALL static void step_edit(uint32_t slot, int32_t steps)
             ui.note_k = 0;
             break;
         }
-        st->note[k] = (uint8_t)clamp(st->note[k] + steps, 1, 127);
-        st->flags &= (uint8_t)~SF_CONT(k);               /* (2.7: a new pitch starts here, not held over from before) */
-        last_note = st->note[k];
+
+        fm1_irq_off();
+
+        int changed = gaia_pitch_shift(
+            t, ui.cursor, k, steps, 0);
+
+        fm1_irq_on();
+
+        if (changed) {
+            last_note = st->note[k];
+            sync_reload = 1;
+            ui.force = 1;
+        } else {
+            ui_message("PITCH LIMIT");
+        }
         break;
             case 2: /* GAIA: individual note length */
         if (step_on(st) && k < st->n &&
@@ -972,11 +985,13 @@ UI_SMALL static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_
         used[held] = 1;
         layer_key(e >> 8, e & 31u, (e >> 7) & 1u);
     }
-        /* GAIA: EDIT + KNOB 3 adjusts the entire chord */
+            /* GAIA: whole chord editing */
     if (held == LY_ERASE && on_notes_page() && !ui.sheet) {
-        int32_t delta = panel_enc(EN_K3);
+        int32_t pitch = panel_enc(EN_K2);
+        int32_t length = panel_enc(EN_K3);
+        int32_t force = panel_enc(EN_K4);
 
-        if (delta) {
+        if (pitch || length || force) {
             track_t *t = TSEL;
             step_t *st = &t->step[ui.cursor];
             uint32_t k;
@@ -984,30 +999,59 @@ UI_SMALL static int layers_input(uint32_t note_edges, uint32_t *pressed, uint32_
             used[held] = 1;
             ui.layer_used = 1;
 
-            if (step_on(st) && t->p[P_VOICE] == V_POLY) {
+            if (step_on(st)) {
                 note_mark();
                 fm1_irq_off();
 
-                for (k = 0; k < st->n; k++) {
-                    if (st->flags & SF_CONT(k))
-                        continue;
+                if (pitch) {
+                    if (gaia_pitch_shift(
+                        t, ui.cursor, ui.note_k, pitch, 1))
+                        ui_message("CHORD PITCH");
+                    else
+                        ui_message("PITCH LIMIT");
+                }
 
-                    uint32_t was =
-                        gaia_note_span(t, ui.cursor, k);
+                if (length && t->p[P_VOICE] == V_POLY) {
+                    for (k = 0; k < st->n; k++) {
+                        if (st->flags & SF_CONT(k))
+                            continue;
 
-                    gaia_note_span_set(
-                        t, ui.cursor, k,
-                        (uint32_t)clamp(
-                            (int32_t)was + delta, 1, NSTEP));
+                        uint32_t was =
+                            gaia_note_span(t, ui.cursor, k);
+
+                        gaia_note_span_set(
+                            t, ui.cursor, k,
+                            (uint32_t)clamp(
+                                (int32_t)was + length,
+                                1, NSTEP));
+                    }
+
+                    ui_message("CHORD LENGTH");
+                }
+
+                if (force) {
+                    for (k = 0; k < st->n; k++) {
+                        if (st->flags & SF_CONT(k))
+                            continue;
+
+                        note_force_set(
+                            st, k,
+                            (uint32_t)clamp(
+                                (int32_t)note_force(st, k)
+                                + (force > 0 ? 1 : -1),
+                                0, 4));
+                    }
+
+                    ui_message("CHORD FORCE");
                 }
 
                 fm1_irq_on();
                 sync_reload = 1;
                 ui.force = 1;
-                ui_message("CHORD LENGTH");
             }
         }
     }
+
     layer_knobs(held);
     if (ui.layer_used)
         used[held] = 1;
