@@ -251,7 +251,8 @@ UI_SMALL static void fm1_main(void)
         settings_save();
     }
     gaia_boot_start();
-
+fm1_wdt_feed();
+fm1_delay_ms(700);
 fm1_wdt_feed();
 fm1_delay_ms(700);
 fm1_wdt_feed();
