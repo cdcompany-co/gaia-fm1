@@ -6,13 +6,18 @@
 /* registers: hal/fm1_audio.h */
 #define HALF_WORDS (HALF_FRAMES * 2u)
 #define OUT_SHIFT 7               /* Q15 -> 24-bit, -6 dBFS ceiling */
-#include "gaia_boot_sound.h"
 
 static volatile uint32_t gaia_boot_active;
 static uint32_t gaia_boot_phase;
+static uint32_t gaia_chord_phase[5];
 
 static void gaia_boot_start(void)
 {
+    uint32_t k;
+
+    for (k = 0; k < 5u; k++)
+        gaia_chord_phase[k] = 0;
+
     gaia_boot_phase = 0;
     gaia_boot_active = 1;
 }
@@ -49,16 +54,51 @@ static void audio_block(int32_t *out, uint32_t n)       /* mix (fx.c), then Q15 
             scope_buf[scope_w++ & (SCOPE_N - 1u)] = vis_tap[2u * i];
         }
         if (gaia_boot_active) {
-    uint32_t pos = gaia_boot_phase / FS;
+    static const uint32_t hz10[5] = {
+        1308, 1960, 3296, 4939, 5873
+    };
 
-    if (pos < GAIA_BOOT_SAMPLES) {
-    uint32_t packed = gaia_boot_pcm[pos >> 1];
-    uint32_t nibble = (packed >> ((pos & 1u) * 4u)) & 15u;
-    int32_t s = ((int32_t)nibble - 8) * 2048;
+    uint32_t t = gaia_boot_phase;
+    uint32_t duration = FS * 2u;
+    int32_t s = 0;
+    uint32_t k;
+
+    if (t < duration) {
+        for (k = 0; k < 5u; k++) {
+            uint32_t start = k * FS / 25u;
+
+            if (t >= start) {
+                uint32_t age = t - start;
+                uint32_t attack = FS / 10u;
+                uint32_t env = age < attack ?
+                    age * 256u / attack : 256u;
+
+                uint32_t p =
+                    gaia_chord_phase[k] >> 22;
+
+                int32_t tone =
+                    SINE[p & 1023u] / 2 +
+                    SINE[(p * 2u) & 1023u] / 12;
+
+                s += tone * (int32_t)env / 256;
+
+                gaia_chord_phase[k] +=
+                    (uint32_t)(
+                    (4294967296ULL * hz10[k]) /
+                    (10ULL * FS));
+            }
+        }
+
+        s /= 12;
+
+        s = s * (int32_t)
+            ((duration - t) * 256u / duration)
+            / 256;
+
         out[2u * i] = s;
         out[2u * i + 1u] = s;
 
-        gaia_boot_phase += GAIA_BOOT_RATE;
+        gaia_boot_phase++;
     } else {
         gaia_boot_active = 0;
     }
