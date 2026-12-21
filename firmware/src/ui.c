@@ -918,22 +918,19 @@ typedef struct {
     uint16_t fav[FAV_N];
     uint32_t fcrc;
 } side_rec_t;
-UI_SMALL static void side_fill(side_rec_t *r)                /* what the settings' side record holds now */
+/* GAIA: preserve favorites and settings compatibility */
+UI_SMALL static void side_fill(side_rec_t *r)
 {
     memset(r, 0, sizeof *r);
-    if (theme_valid)
-        r->th = theme;
     r->fmagic = FAVS_MAGIC;
     memcpy(r->fav, fav, sizeof fav);
     r->fcrc = st_crc32(&r->fmagic, 4u + sizeof r->fav);
 }
-UI_SMALL static void side_take(side_rec_t *r)                /* a side record read back: what checks out (theme, favourites) */
+
+UI_SMALL static void side_take(side_rec_t *r)
 {
-    if (theme_check(&r->th)) {
-        theme = r->th;
-        theme_valid = 1;
-    }
-    if (r->fmagic == FAVS_MAGIC && r->fcrc == st_crc32(&r->fmagic, 4u + sizeof r->fav))
+    if (r->fmagic == FAVS_MAGIC &&
+        r->fcrc == st_crc32(&r->fmagic, 4u + sizeof r->fav))
         memcpy(fav, r->fav, sizeof fav);
 }
 /* the PRESETS list: the favourites, then every factory sound by kind, then the user presets */
