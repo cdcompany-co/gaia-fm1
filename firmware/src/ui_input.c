@@ -422,13 +422,43 @@ UI_SMALL static void note_sheet_do(void)               /* OCT+ tapped in the she
         st->time = ST_NOTE;
     }
 
-    uint32_t k = st->n;
-    st->note[k] = last_note;
-    st->flags &= (uint8_t)~SF_CONT(k);
-    st->n = (uint8_t)(k + 1u);
-    note_force_set(st, k, 3u);
+    /* GAIA: add a note without duplicating an occupied pitch */
+uint32_t k = st->n;
+int32_t pitch = last_note;
 
-    ui.note_k = (uint8_t)k;
+for (int32_t d = 0; d <= 127; d++) {
+    int found = 0;
+
+    for (int32_t side = 0; side < 2; side++) {
+        int32_t p = (int32_t)last_note +
+                    (side ? -d : d);
+        uint32_t j;
+
+        if (p < 0 || p > 127)
+            continue;
+
+        for (j = 0; j < k; j++)
+            if (st->note[j] == p)
+                break;
+
+        if (j == k) {
+            pitch = p;
+            found = 1;
+            break;
+        }
+    }
+
+    if (found)
+        break;
+}
+
+st->note[k] = (uint8_t)pitch;
+st->flags &= (uint8_t)~SF_CONT(k);
+st->n = (uint8_t)(k + 1u);
+note_force_set(st, k, 3u);
+
+last_note = (uint8_t)pitch;
+ui.note_k = (uint8_t)k;
 
     fm1_irq_on();
 
