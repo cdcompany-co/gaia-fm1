@@ -299,109 +299,216 @@ static void gaia_note_bloom(int32_t x,
     te_disc(x, y, 2, RGB(245, 198, 92));
     cv_pset(x, y, RGB(255, 235, 180));
 }
-static void gaia_flower_landscape(int32_t top,
-                                 int32_t bot)
+
+/* GAIA - Flower Power: Summer of Love */
+UI_SMALL static void gaia_flower_landscape(int32_t top,
+                                          int32_t bot)
 {
-    int32_t x, k;
+    int32_t x, y, k;
+    int32_t h = bot - top;
     uint32_t phase = fm1_ms / 24u;
+    int32_t energy = clamp((int32_t)gaia_audio_energy, 0, 1023);
 
-    /* Third-eye sun */
-    int32_t sx = 120;
-    int32_t sy = top + 14;
+    if (song.playing && energy < 180)
+        energy = 180;
 
-    for (k = 0; k < 12; k++) {
-        uint32_t a = (k * 1024u / 12u + phase) & 1023u;
+    /* Psychedelic twilight sky */
+    for (y = top; y < bot; y++) {
+        int32_t p = (y - top) * 100 / h;
 
-        int32_t dx = SINE[(a + 256u) & 1023u];
-        int32_t dy = SINE[a];
-
-        cv_line(
-            sx + dx * 10 / 32768,
-            sy + dy * 10 / 32768,
-            sx + dx * 14 / 32768,
-            sy + dy * 14 / 32768,
-            RGB(170, 105, 35)
-        );
+        cv_rect(22, y, 216, 1,
+            RGB(14 + p / 4,
+                12 + p / 8,
+                25 + p / 5));
     }
 
-    te_disc(sx, sy, 9, RGB(190, 125, 45));
+    /* Slowly drifting lavender clouds */
+    for (k = 0; k < 4; k++) {
+        int32_t cx = 38 +
+            (int32_t)((phase / 3u + k * 57u) % 180u);
 
-    /* Closed eyes */
-    cv_line(sx - 5, sy + 1,
-            sx - 2, sy + 2, RGB(70, 40, 25));
+        int32_t cy = top + 9 + (k % 3) * 9;
 
-    cv_line(sx + 2, sy + 2,
-            sx + 5, sy + 1, RGB(70, 40, 25));
+        uint16_t cloud = RGB(65, 43, 72);
 
-    /* Third eye */
-    cv_line(sx - 3, sy - 4,
-            sx, sy - 6, RGB(70, 40, 25));
+        te_disc(cx - 6, cy, 4, cloud);
+        te_disc(cx, cy - 2, 6, cloud);
+        te_disc(cx + 7, cy, 4, cloud);
+        cv_rect(cx - 9, cy, 20, 3, cloud);
+    }
 
-    cv_line(sx, sy - 6,
-            sx + 3, sy - 4, RGB(70, 40, 25));
+    /* Golden third-eye sun */
+    {
+        int32_t sx = 120;
+        int32_t sy = top + 18;
+        int32_t r = 9 + energy / 350;
 
-    cv_line(sx - 3, sy - 4,
-            sx, sy - 2, RGB(70, 40, 25));
+        uint16_t gold = RGB(225, 150, 55);
+        uint16_t ink = RGB(75, 40, 25);
 
-    cv_line(sx, sy - 2,
-            sx + 3, sy - 4, RGB(70, 40, 25));
+        te_disc(sx, sy, r + 5, RGB(70, 42, 25));
 
-    cv_pset(sx, sy - 4, C_WHITE);
+        for (k = 0; k < 12; k++) {
+            uint32_t a =
+                (k * 1024u / 12u + phase) & 1023u;
 
-    /* Smile */
-    cv_line(sx - 3, sy + 5,
-            sx, sy + 6, RGB(70, 40, 25));
+            int32_t dx = SINE[(a + 256u) & 1023u];
+            int32_t dy = SINE[a];
 
-    cv_line(sx, sy + 6,
-            sx + 3, sy + 5, RGB(70, 40, 25));
+            int32_t reach = r + 5 + energy / 300;
 
-    /* Layered mountain landscape */
+            cv_line(
+                sx + dx * (r + 1) / 32768,
+                sy + dy * (r + 1) / 32768,
+                sx + dx * reach / 32768,
+                sy + dy * reach / 32768,
+                gold);
+        }
+
+        te_disc(sx, sy, r, gold);
+        te_disc(sx, sy, r - 2, RGB(245, 190, 90));
+
+        /* Peaceful face */
+        cv_line(sx - 5, sy + 1, sx - 2, sy + 2, ink);
+        cv_line(sx + 2, sy + 2, sx + 5, sy + 1, ink);
+
+        /* Third eye */
+        cv_line(sx - 3, sy - 4, sx, sy - 6, ink);
+        cv_line(sx, sy - 6, sx + 3, sy - 4, ink);
+        cv_line(sx - 3, sy - 4, sx, sy - 2, ink);
+        cv_line(sx, sy - 2, sx + 3, sy - 4, ink);
+        cv_pset(sx, sy - 4, C_WHITE);
+
+        /* Smile */
+        cv_line(sx - 3, sy + 5, sx, sy + 6, ink);
+        cv_line(sx, sy + 6, sx + 3, sy + 5, ink);
+    }
+
+    /* Distant mountains and rolling hills */
     for (x = 22; x < 238; x++) {
+        int32_t far = bot - h * 43 / 100
+            + SINE[(x * 13u) & 1023u] / 4096
+            + SINE[(x * 31u) & 1023u] / 8192;
 
-        int32_t far = bot - 22
-            + SINE[(x * 19u) & 1023u] / 4096
-            + SINE[(x * 47u) & 1023u] / 8192;
+        int32_t mid = bot - h * 30 / 100
+            + SINE[(x * 9u + 400u) & 1023u] / 4096
+            + SINE[(x * 23u) & 1023u] / 8192;
 
-        int32_t near = bot - 13
-            + SINE[(x * 11u + 300u) & 1023u] / 4096;
+        int32_t hill = bot - h * 18 / 100
+            + SINE[(x * 8u + 180u) & 1023u] / 5461;
 
-        int32_t hill = bot - 6
-            + SINE[(x * 8u) & 1023u] / 8192;
+        int32_t meadow = bot - 6
+            + SINE[(x * 12u) & 1023u] / 8192;
 
-        cv_line(x, far, x, bot - 1,
-                RGB(65, 48, 95));
+        far = clamp(far, top, bot - 1);
+        mid = clamp(mid, top, bot - 1);
+        hill = clamp(hill, top, bot - 1);
+        meadow = clamp(meadow, top, bot - 1);
 
-        cv_line(x, near, x, bot - 1,
-                RGB(40, 65, 100));
-
-        cv_line(x, hill, x, bot - 1,
-                RGB(45, 85, 45));
+        cv_line(x, far, x, bot - 1, RGB(53, 39, 79));
+        cv_line(x, mid, x, bot - 1, RGB(39, 61, 81));
+        cv_line(x, hill, x, bot - 1, RGB(34, 69, 43));
+        cv_line(x, meadow, x, bot - 1, RGB(65, 105, 49));
     }
 
-    /* Meadow wildflowers */
-    for (x = 28; x < 234; x += 17) {
-        int32_t y = bot - 4;
+    /* Meadow grass */
+    for (x = 25; x < 234; x += 5) {
         int32_t sway =
-            SINE[(phase * 3u + x * 19u) & 1023u]
-            / 16384;
+            SINE[(phase * 3u + x * 21u) & 1023u]
+            * (1 + energy / 300) / 32768;
 
-        uint16_t petal = (x % 3 == 0)
-            ? RGB(233, 157, 187)
-            : (x % 3 == 1)
-            ? RGB(245, 198, 92)
-            : RGB(169, 155, 213);
+        int32_t height = 3 + (x * 7) % 6;
 
-        cv_line(x, y, x + sway, y - 5,
-                RGB(100, 145, 75));
+        cv_line(x, bot - 2,
+                x + sway, bot - 2 - height,
+                RGB(80, 125, 60));
+    }
 
-        cv_pset(x + sway - 1, y - 5, petal);
-        cv_pset(x + sway + 1, y - 5, petal);
-        cv_pset(x + sway, y - 6, petal);
-        cv_pset(x + sway, y - 4, petal);
-        cv_pset(x + sway, y - 5,
-                RGB(245, 198, 92));
+    /* Wildflower meadow */
+    for (k = 0; k < 19; k++) {
+        int32_t fx = 28 + (k * 47) % 204;
+        int32_t fy = bot - 3 - (k * 7) % 9;
+        int32_t height = 4 + k % 5;
+
+        int32_t sway =
+            SINE[(phase * 3u + k * 83u) & 1023u]
+            * (1 + energy / 300) / 32768;
+
+        static const uint16_t petals[5] = {
+            RGB(205, 110, 155),
+            RGB(225, 180, 75),
+            RGB(150, 115, 195),
+            RGB(105, 170, 195),
+            RGB(225, 135, 85)
+        };
+
+        uint16_t col = petals[k % 5];
+
+        cv_line(fx, fy, fx + sway, fy - height,
+                RGB(105, 145, 75));
+
+        cv_line(fx, fy - 2, fx - 2, fy - 4,
+                RGB(85, 125, 65));
+
+        fx += sway;
+        fy -= height;
+
+        cv_pset(fx - 1, fy, col);
+        cv_pset(fx + 1, fy, col);
+        cv_pset(fx, fy - 1, col);
+        cv_pset(fx, fy + 1, col);
+
+        if (energy > 350) {
+            cv_pset(fx - 2, fy, col);
+            cv_pset(fx + 2, fy, col);
+        }
+
+        cv_pset(fx, fy, RGB(245, 205, 95));
+    }
+
+    /* Butterflies */
+    for (k = 0; k < 3; k++) {
+        int32_t bx = 32 +
+            (int32_t)((phase / 2u + k * 67u) % 172u);
+
+        int32_t by = bot - 20 - k * 8
+            + SINE[(phase * 4u + k * 200u) & 1023u]
+              / 4096;
+
+        int32_t wing = 1 +
+            ((SINE[(phase * 28u + k * 120u) & 1023u]
+              + 32768) >> 15);
+
+        uint16_t col = k == 0 ? RGB(205, 130, 165)
+                     : k == 1 ? RGB(220, 175, 80)
+                              : RGB(140, 120, 195);
+
+        if (by > top + 3 && by < bot - 3) {
+            cv_line(bx, by, bx - wing, by - 2, col);
+            cv_line(bx, by, bx + wing, by - 2, col);
+            cv_pset(bx - 1, by + 1, col);
+            cv_pset(bx + 1, by + 1, col);
+            cv_pset(bx, by, RGB(90, 65, 45));
+        }
+    }
+
+    /* Floating petals during musical activity */
+    if (energy > 100) {
+        for (k = 0; k < 8; k++) {
+            int32_t px = 25 +
+                (int32_t)((phase + k * 53u) % 208u);
+
+            int32_t py = bot - 5 -
+                (int32_t)((phase / 2u + k * 13u)
+                          % (uint32_t)(h - 8));
+
+            cv_pset(px, py, k % 2
+                ? RGB(180, 100, 140)
+                : RGB(195, 155, 75));
+        }
     }
 }
+
 UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
 {
     uint32_t len = trk_len(t), nv = NV_ZOOM[clamp(1 + (int8_t)ui.zoom, 0, 3)], v0, i, j;
@@ -455,19 +562,19 @@ if (!song.playing) {
         int32_t y = bot - ((int32_t)i - lo + 1) * rh;
         uint32_t pc = i % 12u;
         if ((0x54Au >> pc) & 1u)
-    cv_rect(x0, y, w, 1, RGB(48, 40, 55));
+    cv_rect(x0, y, w, 1, RGB(42, 38, 43));
         if (!pc) {
             note_name(b, i);
             cv_text(0, y + rh / 2 - 6, &FONT_S, b, C_DIM);
             cv_rect(x0, y + rh - 1, w, 1,
-        RGB(65, 75, 70));
+        RGB(85, 85, 65));
         }
     }
     for (i = 0; i <= nv; i++)                           /* the beats (4 steps), a tick on each step */
         if (i % 4u == 0u)
             cv_rect(x0 + (int32_t)i * w / (int32_t)nv, top, 1, bot - top, i % 16u
-    ? RGB(35, 45, 45)
-    : RGB(75, 85, 75));
+    ? RGB(45, 55, 43)
+    : RGB(85, 95, 70));
         else if (nv <= 32u)
             cv_rect(x0 + (int32_t)i * w / (int32_t)nv, bot + 1, 1, 2, C_DIM);
         for (i = 0; i < len; i++) {
