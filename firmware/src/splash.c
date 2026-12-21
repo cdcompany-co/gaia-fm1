@@ -50,36 +50,14 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
     }
 }
 #endif
-/* GAIA: third-eye startup wink */
-UI_SMALL static void gaia_logo_wink(uint32_t closed)
-{
-#if !FELUCCA_LOGO_TEXT
-    if (closed) {
-        cv_begin(22, 36, SLOOP_SPLASH_PAL[0]);
 
-        cv_line(3, 18, 7, 21, SLOOP_SPLASH_PAL[13]);
-        cv_line(7, 21, 14, 21, SLOOP_SPLASH_PAL[13]);
-        cv_line(14, 21, 18, 18, SLOOP_SPLASH_PAL[13]);
-
-        cv_line(3, 19, 7, 22, SLOOP_SPLASH_PAL[13]);
-        cv_line(7, 22, 14, 22, SLOOP_SPLASH_PAL[13]);
-        cv_line(14, 22, 18, 19, SLOOP_SPLASH_PAL[13]);
-
-        cv_blit(109, 27);
-    } else {
-        sloop_logo_draw(10);
-    }
-#else
-    (void)closed;
-#endif
-}
 /* the boot screen: the logo, the version, where it comes from */
 UI_SMALL static void sloop_splash(void)
 {
     lcd_fill(0, 0, 240, 240, C_BLACK);
     sloop_logo_draw(10);
 
-    const char *v = "0.3.0 ALPHA";
+    const char *v = "0.3.1 ALPHA";
 
     cv_begin(240, 36, C_BLACK);
 
