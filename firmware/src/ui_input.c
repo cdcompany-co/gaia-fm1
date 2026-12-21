@@ -434,7 +434,7 @@ for (int32_t d = 0; d <= 127; d++) {
                     (side ? -d : d);
         uint32_t j;
 
-        if (p < 0 || p > 127)
+        if (p < 1 || p > 127)
             continue;
 
         for (j = 0; j < k; j++)
