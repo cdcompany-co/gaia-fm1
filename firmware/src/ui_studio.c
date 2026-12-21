@@ -746,8 +746,10 @@ UI_SMALL static void drum_screen_draw(void)
                     gaia_drum_colors[i % 8u];
 
                 uint16_t soil = i == drum_lane
-                    ? RGB(55, 85, 45)
-                    : RGB(25, 45, 30);
+    ? RGB(105, 75, 45)
+    : i % 2u
+        ? RGB(45, 30, 22)
+        : RGB(60, 42, 28);
 
                 /* Garden rows */
                 cv_rect(0, y, 240, ch, soil);
@@ -779,10 +781,10 @@ UI_SMALL static void drum_screen_draw(void)
                         p == TDRUM->seq_idx;
 
                     uint16_t bed = active
-                        ? RGB(100, 115, 55)
-                        : j % 4u == 0
-                            ? RGB(45, 70, 40)
-                            : RGB(32, 55, 35);
+    ? RGB(115, 135, 65)
+    : j % 4u == 0
+        ? RGB(65, 85, 45)
+        : RGB(30, 48, 28);
 
                     cv_rect(x, y, 12, ch, bed);
 
@@ -805,11 +807,17 @@ UI_SMALL static void drum_screen_draw(void)
                         if (active && pad_lit[i])
                             col = C_WHITE;
 
-                        cv_rect(cx - 2, cy, 5, 1, col);
-                        cv_rect(cx, cy - 1, 1, 3, col);
+                        /* Fuller pixel-art flowers */
+cv_rect(cx - 3, cy, 7, 1, col);
+cv_rect(cx - 2, cy - 1, 5, 1, col);
+cv_rect(cx - 2, cy + 1, 5, 1, col);
 
-                        cv_pset(cx, cy,
-                            RGB(255, 220, 65));
+cv_pset(cx, cy - 2, col);
+
+if (ch >= 5)
+    cv_pset(cx, cy + 2, col);
+
+cv_pset(cx, cy, RGB(255, 220, 65));
 
                         /* Additional petals */
                         if (active && pad_lit[i] > 2u) {
