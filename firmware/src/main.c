@@ -250,22 +250,18 @@ UI_SMALL static void fm1_main(void)
         panel_setup();                        /* OCT- + OCT+ held at power-on */
         settings_save();
     }
-    gaia_boot_start();
+        gaia_boot_start();
     fm1_wdt_feed();
 
     fm1_delay_ms(700);
     fm1_wdt_feed();
 
-    gaia_logo_wink(1);
-    fm1_delay_ms(180);
-    fm1_wdt_feed();
-
-    gaia_logo_wink(0);
-    fm1_delay_ms(520);
+    fm1_delay_ms(700);
     fm1_wdt_feed();
 
     fm1_delay_ms(700);
-    fm1_wdt_feed();                                /* (the logo stays a moment) */
+    fm1_wdt_feed();
+
     lcd_fill(0, 0, 240, 240, C_BLACK);
 
     healthy_since = fm1_ms;
