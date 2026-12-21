@@ -673,7 +673,17 @@ UI_SMALL static void pads_tick(void)                             /* once a frame
                 key_lit[k] = 6;
         }
 }
-
+/* GAIA - Flower Power drum garden */
+static const uint16_t gaia_drum_colors[8] = {
+    RGB(255, 95, 145),
+    RGB(255, 165, 65),
+    RGB(255, 220, 85),
+    RGB(145, 220, 95),
+    RGB(75, 205, 220),
+    RGB(145, 135, 240),
+    RGB(215, 115, 235),
+    RGB(255, 155, 195)
+};
 UI_SMALL static void drum_screen_draw(void)
 {
     static uint32_t head, title_sig, body_sig, footer;
@@ -712,7 +722,8 @@ UI_SMALL static void drum_screen_draw(void)
           (uint32_t)(TDRUM->micro[drum_cursor] + 64) * 104729u + step_fill(TDRUM, drum_cursor) * 13u;
     for (i = 0; i < DRUM_LANES; i++) sig = sig * 5u + (uint32_t)(drum_tune[i] + 8) * 9u + (uint32_t)(drum_dec[i] + 4);
     if (song.playing) sig = sig * 31u + TDRUM->seq_idx;
-    for (i = 0; i < DRUM_LANES; i++) sig = sig * 3u + (pad_lit[i] != 0);
+    for (i = 0; i < DRUM_LANES; i++)
+    sig = sig * 7u + pad_lit[i];
     for (i = 0; i < len; i++) {
         const dstep_t *s = &TDRUM->dstep[i];
         sig = sig * 31u + dstep_mask(s);
@@ -722,30 +733,115 @@ UI_SMALL static void drum_screen_draw(void)
     if (ui.force || sig != body_sig) {
         body_sig = sig;
         cv_begin(240, 100, C_BLACK);
-        if (!drum_page) {                              /* GRID: the 16 lanes x 16 steps of this bank */
-            int32_t lp = ui.sheet ? 5 : 6, ch = lp - 1;   /* (2.8.1) the lanes squeeze up to free the bottom for the sheet bar */
+       
+        if (!drum_page) {
+            int32_t lp = ui.sheet ? 5 : 6;
+            int32_t ch = lp - 1;
+
             for (i = 0; i < DRUM_LANES; i++) {
+
                 int32_t y = (int32_t)i * lp + 2;
-                cv_rect(2, y, 6, ch, pad_lit[i] ? C_WHITE : i == drum_lane ? TE_DRUM : TE_G2);
+
+                uint16_t petal =
+                    gaia_drum_colors[i % 8u];
+
+                uint16_t soil = i == drum_lane
+                    ? RGB(55, 85, 45)
+                    : RGB(25, 45, 30);
+
+                /* Garden rows */
+                cv_rect(0, y, 240, ch, soil);
+
+                /* Percussion lane indicator */
+                cv_rect(2, y, 6, ch,
+                    pad_lit[i] ? C_WHITE : petal);
+
+                if (i == drum_lane)
+                    cv_rect(9, y, 1, ch, C_WHITE);
+
                 for (j = 0; j < 16u; j++) {
+
                     uint32_t p = bank * 16u + j;
-                    const dstep_t *s = &TDRUM->dstep[p < NSTEP ? p : 0];
-                    uint16_t c;
-                    if (p >= len) continue;
-                    c = dstep_has(s, i) ? lvl_col(dstep_lvl(s, i)) : i == drum_lane ? TE_G2 : TE_G1;
-                    if (song.playing && p == TDRUM->seq_idx && c == TE_G1) c = TE_G2;
-                    cv_rect(12 + (int32_t)j * 14, y, 12, ch, c);
-                    if (dstep_has(s, i) && dstep_rat(s, i)) {   /* a ratchet: a notch per extra hit */
-                        uint32_t r;
-                        for (r = 0; r < dstep_rat(s, i); r++)
-                            cv_rect(13 + (int32_t)j * 14 + (int32_t)r * 3, y + 1, 2, 1, C_BLACK);
+
+                    const dstep_t *s =
+                        &TDRUM->dstep[p < NSTEP ? p : 0];
+
+                    int32_t x = 12 + (int32_t)j * 14;
+                    int32_t cx = x + 5;
+                    int32_t cy = y + ch / 2;
+
+                    if (p >= len)
+                        continue;
+
+                    int on = dstep_has(s, i);
+
+                    int active = song.playing &&
+                        p == TDRUM->seq_idx;
+
+                    uint16_t bed = active
+                        ? RGB(100, 115, 55)
+                        : j % 4u == 0
+                            ? RGB(45, 70, 40)
+                            : RGB(32, 55, 35);
+
+                    cv_rect(x, y, 12, ch, bed);
+
+                    if (on) {
+
+                        uint32_t lvl = dstep_lvl(s, i);
+
+                        uint16_t col = petal;
+
+                        if (lvl == LV_GHOST)
+                            col = rgb565_scale(petal, 96);
+
+                        if (lvl == LV_SOFT)
+                            col = rgb565_scale(petal, 160);
+
+                        if (lvl == LV_HARD)
+                            col = RGB(255, 240, 205);
+
+                        /* Flowers bloom on percussion hits */
+                        if (active && pad_lit[i])
+                            col = C_WHITE;
+
+                        cv_rect(cx - 2, cy, 5, 1, col);
+                        cv_rect(cx, cy - 1, 1, 3, col);
+
+                        cv_pset(cx, cy,
+                            RGB(255, 220, 65));
+
+                        /* Additional petals */
+                        if (active && pad_lit[i] > 2u) {
+                            cv_pset(cx - 3, cy, petal);
+                            cv_pset(cx + 3, cy, petal);
+                        }
+
+                        /* Preserve ratchet indicators */
+                        if (dstep_rat(s, i)) {
+                            uint32_t r;
+
+                            for (r = 0;
+                                 r < dstep_rat(s, i);
+                                 r++)
+                                cv_pset(x + 1 + r * 3,
+                                    y, C_WHITE);
+                        }
                     }
-                    if (p == drum_cursor && i == drum_lane) {
-                        cv_rect(11 + (int32_t)j * 14, y - 1, 14, 1, C_WHITE);
-                        cv_rect(11 + (int32_t)j * 14, y + ch, 14, 1, C_WHITE);
+
+                    /* Preserve editing cursor */
+                    if (p == drum_cursor &&
+                        i == drum_lane) {
+
+                        cv_rect(x - 1, y - 1,
+                            14, 1, C_WHITE);
+
+                        cv_rect(x - 1, y + ch,
+                            14, 1, C_WHITE);
                     }
                 }
             }
+
             if (ui.sheet) {                            /* (2.7.2) OCT+ held: the hit's sheet (2.8.1: a strip at the bottom) */
                 const dstep_t *s = &TDRUM->dstep[drum_cursor];
                 char r[4], nu[8];
@@ -762,7 +858,13 @@ UI_SMALL static void drum_screen_draw(void)
                                                         * framed, a tuned or shortened / lengthened one marked */
             for (i = 0; i < DRUM_LANES; i++) {
                 int32_t x = 2 + (int32_t)(i % 4u) * 60, y = (int32_t)(i / 4u) * 25;
-                cv_rect(x, y, 56, 23, pad_lit[i] ? TE_DRUM : TE_G1);
+                uint16_t pad_color = gaia_drum_colors[i % 8u];
+
+cv_rect(x, y, 56, 23,
+    drum_page == 2u
+        ? (pad_lit[i] ? TE_DRUM : TE_G1)
+        : (pad_lit[i] ? pad_color
+                      : rgb565_scale(pad_color, 48)));
                 if (drum_page == 2u && i == drum_lane) {
                     cv_rect(x, y, 56, 1, C_WHITE), cv_rect(x, y + 22, 56, 1, C_WHITE);
                     cv_rect(x, y, 1, 23, C_WHITE), cv_rect(x + 55, y, 1, 23, C_WHITE);
