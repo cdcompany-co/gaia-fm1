@@ -300,7 +300,8 @@ static void gaia_note_bloom(int32_t x,
     cv_pset(x, y, RGB(255, 235, 180));
 }
 
-/* GAIA - Flower Power: Summer of Love */
+
+/* GAIA - Flower Power: Summer of Love V4 */
 UI_SMALL static void gaia_flower_landscape(int32_t top,
                                           int32_t bot)
 {
@@ -309,66 +310,120 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
     uint32_t phase = fm1_ms / 24u;
     int32_t energy = clamp((int32_t)gaia_audio_energy, 0, 1023);
 
+    if (h <= 8)
+        return;
+
     if (song.playing && energy < 180)
         energy = 180;
 
-    /* Psychedelic twilight sky */
+    static const uint16_t rainbow[7] = {
+        RGB(255, 75, 100),
+        RGB(255, 135, 45),
+        RGB(255, 220, 65),
+        RGB(155, 230, 75),
+        RGB(65, 205, 240),
+        RGB(165, 105, 240),
+        RGB(255, 100, 195)
+    };
+
+    /* Vibrant psychedelic sunset */
     for (y = top; y < bot; y++) {
         int32_t p = (y - top) * 100 / h;
+        int32_t r, g, b;
+
+        if (p < 35) {
+            r = 95 + p * 3;
+            g = 45 + p;
+            b = 195 + p;
+        } else if (p < 70) {
+            r = 200 + (p - 35);
+            g = 80 + (p - 35) * 2;
+            b = 230 - (p - 35) * 4;
+        } else {
+            r = 235;
+            g = 150 + (p - 70) * 3;
+            b = 90 - (p - 70);
+        }
+
+        int32_t pulse =
+            SINE[(phase * 2u + y * 12u) & 1023u]
+            * energy / 1048576;
 
         cv_rect(22, y, 216, 1,
-            RGB(14 + p / 4,
-                12 + p / 8,
-                25 + p / 5));
+            RGB(clamp(r + pulse, 0, 255),
+                clamp(g + pulse, 0, 255),
+                clamp(b - pulse, 0, 255)));
     }
 
-    /* Slowly drifting lavender clouds */
-    for (k = 0; k < 4; k++) {
+    /* Psychedelic candy-colored clouds */
+    for (k = 0; k < 5; k++) {
         int32_t cx = 38 +
-            (int32_t)((phase / 3u + k * 57u) % 180u);
+            (int32_t)((phase / 3u + k * 43u) % 180u);
 
-        int32_t cy = top + 9 + (k % 3) * 9;
+        int32_t cy = top + 10 + (k % 3) * 10;
 
-        uint16_t cloud = RGB(65, 43, 72);
+        uint16_t cloud = k % 2
+            ? RGB(255, 165, 205)
+            : RGB(185, 155, 245);
 
-        te_disc(cx - 6, cy, 4, cloud);
-        te_disc(cx, cy - 2, 6, cloud);
-        te_disc(cx + 7, cy, 4, cloud);
-        cv_rect(cx - 9, cy, 20, 3, cloud);
+        te_disc(cx - 7, cy, 4, cloud);
+        te_disc(cx, cy - 3, 6, cloud);
+        te_disc(cx + 8, cy, 5, cloud);
+        cv_rect(cx - 10, cy, 23, 3, cloud);
+
+        cv_line(cx - 8, cy + 3,
+                cx + 10, cy + 3,
+                RGB(255, 195, 150));
     }
 
-    /* Golden third-eye sun */
+    /* Radiant third-eye sun */
     {
         int32_t sx = 120;
-        int32_t sy = top + 18;
-        int32_t r = 9 + energy / 350;
+        int32_t sy = top + 20;
+        int32_t r = 10 + energy / 400;
 
-        uint16_t gold = RGB(225, 150, 55);
-        uint16_t ink = RGB(75, 40, 25);
+        uint16_t ink = RGB(100, 45, 35);
 
-        te_disc(sx, sy, r + 5, RGB(70, 42, 25));
+        te_disc(sx, sy, r + 5, RGB(255, 120, 75));
+        te_disc(sx, sy, r + 2, RGB(255, 175, 50));
 
-        for (k = 0; k < 12; k++) {
+        /* Multicolored flowing rays */
+        for (k = 0; k < 16; k++) {
             uint32_t a =
-                (k * 1024u / 12u + phase) & 1023u;
+                (k * 64u + phase) & 1023u;
+
+            uint32_t a2 =
+                (a + 24u) & 1023u;
 
             int32_t dx = SINE[(a + 256u) & 1023u];
             int32_t dy = SINE[a];
 
-            int32_t reach = r + 5 + energy / 300;
+            int32_t ex = SINE[(a2 + 256u) & 1023u];
+            int32_t ey = SINE[a2];
+
+            int32_t reach = r + 8 + energy / 400;
+
+            uint16_t ray =
+                rainbow[(k + phase / 40u) % 7u];
+
+            int32_t mx = sx + dx * (r + 5) / 32768;
+            int32_t my = sy + dy * (r + 5) / 32768;
 
             cv_line(
                 sx + dx * (r + 1) / 32768,
                 sy + dy * (r + 1) / 32768,
-                sx + dx * reach / 32768,
-                sy + dy * reach / 32768,
-                gold);
+                mx, my, ray);
+
+            cv_line(mx, my,
+                sx + ex * reach / 32768,
+                sy + ey * reach / 32768,
+                ray);
         }
 
-        te_disc(sx, sy, r, gold);
-        te_disc(sx, sy, r - 2, RGB(245, 190, 90));
+        te_disc(sx, sy, r, RGB(255, 195, 35));
+        te_disc(sx, sy, r - 2, RGB(255, 230, 100));
 
-        /* Peaceful face */
+        /* Peaceful eyes */
         cv_line(sx - 5, sy + 1, sx - 2, sy + 2, ink);
         cv_line(sx + 2, sy + 2, sx + 5, sy + 1, ink);
 
@@ -377,18 +432,18 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
         cv_line(sx, sy - 6, sx + 3, sy - 4, ink);
         cv_line(sx - 3, sy - 4, sx, sy - 2, ink);
         cv_line(sx, sy - 2, sx + 3, sy - 4, ink);
-        cv_pset(sx, sy - 4, C_WHITE);
+        cv_pset(sx, sy - 4, RGB(165, 65, 220));
 
         /* Smile */
         cv_line(sx - 3, sy + 5, sx, sy + 6, ink);
         cv_line(sx, sy + 6, sx + 3, sy + 5, ink);
     }
 
-    /* Distant mountains and rolling hills */
+    /* Lavender mountains and emerald hills */
     for (x = 22; x < 238; x++) {
         int32_t far = bot - h * 43 / 100
-            + SINE[(x * 13u) & 1023u] / 4096
-            + SINE[(x * 31u) & 1023u] / 8192;
+            + SINE[(x * 13u) & 1023u] / 3000
+            + SINE[(x * 31u) & 1023u] / 6500;
 
         int32_t mid = bot - h * 30 / 100
             + SINE[(x * 9u + 400u) & 1023u] / 4096
@@ -397,7 +452,7 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
         int32_t hill = bot - h * 18 / 100
             + SINE[(x * 8u + 180u) & 1023u] / 5461;
 
-        int32_t meadow = bot - 6
+        int32_t meadow = bot - 7
             + SINE[(x * 12u) & 1023u] / 8192;
 
         far = clamp(far, top, bot - 1);
@@ -405,14 +460,25 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
         hill = clamp(hill, top, bot - 1);
         meadow = clamp(meadow, top, bot - 1);
 
-        cv_line(x, far, x, bot - 1, RGB(53, 39, 79));
-        cv_line(x, mid, x, bot - 1, RGB(39, 61, 81));
-        cv_line(x, hill, x, bot - 1, RGB(34, 69, 43));
-        cv_line(x, meadow, x, bot - 1, RGB(65, 105, 49));
+        cv_line(x, far, x, bot - 1,
+                RGB(145, 85, 205));
+
+        cv_pset(x, far, RGB(205, 155, 245));
+
+        cv_line(x, mid, x, bot - 1,
+                RGB(45, 145, 175));
+
+        cv_pset(x, mid, RGB(100, 205, 215));
+
+        cv_line(x, hill, x, bot - 1,
+                RGB(40, 145, 75));
+
+        cv_line(x, meadow, x, bot - 1,
+                RGB(115, 185, 55));
     }
 
-    /* Meadow grass */
-    for (x = 25; x < 234; x += 5) {
+    /* Bright swaying grass */
+    for (x = 27; x < 232; x += 5) {
         int32_t sway =
             SINE[(phase * 3u + x * 21u) & 1023u]
             * (1 + energy / 300) / 32768;
@@ -421,57 +487,46 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
 
         cv_line(x, bot - 2,
                 x + sway, bot - 2 - height,
-                RGB(80, 125, 60));
+                RGB(155, 220, 65));
     }
 
-    /* Wildflower meadow */
+    /* Multicolored summer wildflowers */
     for (k = 0; k < 19; k++) {
-        int32_t fx = 28 + (k * 47) % 204;
-        int32_t fy = bot - 3 - (k * 7) % 9;
-        int32_t height = 4 + k % 5;
+        int32_t fx = 29 + (k * 47) % 202;
+        int32_t fy = bot - 4 - (k * 7) % 9;
+        int32_t height = 5 + k % 6;
 
         int32_t sway =
             SINE[(phase * 3u + k * 83u) & 1023u]
             * (1 + energy / 300) / 32768;
 
-        static const uint16_t petals[5] = {
-            RGB(205, 110, 155),
-            RGB(225, 180, 75),
-            RGB(150, 115, 195),
-            RGB(105, 170, 195),
-            RGB(225, 135, 85)
-        };
-
-        uint16_t col = petals[k % 5];
+        uint16_t col = rainbow[k % 7];
 
         cv_line(fx, fy, fx + sway, fy - height,
-                RGB(105, 145, 75));
+                RGB(95, 190, 55));
 
         cv_line(fx, fy - 2, fx - 2, fy - 4,
-                RGB(85, 125, 65));
+                RGB(155, 220, 75));
 
         fx += sway;
         fy -= height;
 
-        cv_pset(fx - 1, fy, col);
-        cv_pset(fx + 1, fy, col);
-        cv_pset(fx, fy - 1, col);
-        cv_pset(fx, fy + 1, col);
+        int32_t radius = 2 + (energy > 350);
 
-        if (energy > 350) {
-            cv_pset(fx - 2, fy, col);
-            cv_pset(fx + 2, fy, col);
-        }
+        te_disc(fx - radius, fy, 1, col);
+        te_disc(fx + radius, fy, 1, col);
+        te_disc(fx, fy - radius, 1, col);
+        te_disc(fx, fy + radius, 1, col);
 
-        cv_pset(fx, fy, RGB(245, 205, 95));
+        te_disc(fx, fy, 1, RGB(255, 225, 80));
     }
 
-    /* Butterflies */
+    /* Colorful butterflies */
     for (k = 0; k < 3; k++) {
         int32_t bx = 32 +
             (int32_t)((phase / 2u + k * 67u) % 172u);
 
-        int32_t by = bot - 20 - k * 8
+        int32_t by = bot - 24 - k * 9
             + SINE[(phase * 4u + k * 200u) & 1023u]
               / 4096;
 
@@ -479,22 +534,23 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
             ((SINE[(phase * 28u + k * 120u) & 1023u]
               + 32768) >> 15);
 
-        uint16_t col = k == 0 ? RGB(205, 130, 165)
-                     : k == 1 ? RGB(220, 175, 80)
-                              : RGB(140, 120, 195);
+        uint16_t col = rainbow[(k * 2) % 7];
 
         if (by > top + 3 && by < bot - 3) {
-            cv_line(bx, by, bx - wing, by - 2, col);
-            cv_line(bx, by, bx + wing, by - 2, col);
+            te_disc(bx - wing, by - 1, 2, col);
+            te_disc(bx + wing, by - 1, 2, col);
+
             cv_pset(bx - 1, by + 1, col);
             cv_pset(bx + 1, by + 1, col);
-            cv_pset(bx, by, RGB(90, 65, 45));
+
+            cv_line(bx, by - 2, bx, by + 2,
+                    RGB(75, 40, 65));
         }
     }
 
-    /* Floating petals during musical activity */
+    /* Floating rainbow petals */
     if (energy > 100) {
-        for (k = 0; k < 8; k++) {
+        for (k = 0; k < 12; k++) {
             int32_t px = 25 +
                 (int32_t)((phase + k * 53u) % 208u);
 
@@ -502,12 +558,15 @@ UI_SMALL static void gaia_flower_landscape(int32_t top,
                 (int32_t)((phase / 2u + k * 13u)
                           % (uint32_t)(h - 8));
 
-            cv_pset(px, py, k % 2
-                ? RGB(180, 100, 140)
-                : RGB(195, 155, 75));
+            uint16_t col =
+                rainbow[(k + phase / 60u) % 7u];
+
+            cv_pset(px, py, col);
+            cv_pset(px + 1, py + 1, col);
         }
     }
 }
+
 
 UI_SMALL static void graph_roll(const track_t *t, uint16_t c)
 {
