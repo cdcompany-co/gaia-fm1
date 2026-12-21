@@ -678,8 +678,15 @@ if (!song.playing) {
 uint16_t flower_col =
     flower_colors[st->note[j] % 6u];
 
-cv_rect(xa, y, xb - xa, rh - 1,
-        f ? flower_col : TE_DIM[song.sel & 3u]);
+/* GAIA - high contrast note outline */
+if (xb > xa && rh > 1) {
+    cv_rect(xa - 1, y - 1,
+            xb - xa + 2, rh,
+            RGB(35, 25, 40));
+
+    cv_rect(xa, y, xb - xa, rh - 1,
+            f ? flower_col : TE_DIM[song.sel & 3u]);
+}
             /* Flower Power - animated blossoms */
 if (song.playing &&
     t->seq_idx >= i &&
