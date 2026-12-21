@@ -793,10 +793,10 @@ UI_SMALL static void drum_screen_draw(void)
                         uint16_t col = petal;
 
                         if (lvl == LV_GHOST)
-                            col = rgb565_scale(petal, 96);
+                            col = rgb565_scale(petal, 96, 256);
 
                         if (lvl == LV_SOFT)
-                            col = rgb565_scale(petal, 160);
+                            col = rgb565_scale(petal, 160, 256);
 
                         if (lvl == LV_HARD)
                             col = RGB(255, 240, 205);
@@ -864,7 +864,7 @@ cv_rect(x, y, 56, 23,
     drum_page == 2u
         ? (pad_lit[i] ? TE_DRUM : TE_G1)
         : (pad_lit[i] ? pad_color
-                      : rgb565_scale(pad_color, 48)));
+                      : rgb565_scale(pad_color, 48, 256)));
                 if (drum_page == 2u && i == drum_lane) {
                     cv_rect(x, y, 56, 1, C_WHITE), cv_rect(x, y + 22, 56, 1, C_WHITE);
                     cv_rect(x, y, 1, 23, C_WHITE), cv_rect(x + 55, y, 1, 23, C_WHITE);
