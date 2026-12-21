@@ -16,7 +16,7 @@ UI_SMALL static void song_sane(void)                         /* a bad chain (bla
 }
 
 /* SONG: the chain of sections (A..D in the track colours), bars of each, where the song is */
-
+UI_SMALL static void te_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c);
 /* GAIA - BHUMI: The Journey V1 */
 UI_SMALL static void song_screen_draw(void)
 {
