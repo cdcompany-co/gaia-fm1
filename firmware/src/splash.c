@@ -40,7 +40,18 @@ UI_SMALL static void sloop_logo_draw(uint32_t y0)
         uint32_t lo = r0 * SLOOP_SPLASH_W, hi = (r0 + rows) * SLOOP_SPLASH_W, pos = 0, i;
         cv_begin(SLOOP_SPLASH_W, rows, C_BLACK);
         for (i = 0; i < sizeof SLOOP_SPLASH_RLE && pos < hi; i++) {
-            uint32_t run = (SLOOP_SPLASH_RLE[i] >> 4) + 1u, c = SLOOP_SPLASH_RLE[i] & 15u, p;
+                        uint32_t code = SLOOP_SPLASH_RLE[i];
+            uint32_t c = code & 15u;
+            uint32_t run, p;
+
+            if (code == 0u) {
+                if (i + 1u >= sizeof SLOOP_SPLASH_RLE)
+                    break;
+
+                run = (uint32_t)SLOOP_SPLASH_RLE[++i] + 1u;
+            } else {
+                run = (code >> 4) + 1u;
+            }
             if (c && pos + run > lo)
                 for (p = pos < lo ? lo : pos; p < pos + run && p < hi; p++)
                     cv_px[p - lo] = swap16(SLOOP_SPLASH_PAL[c]);
