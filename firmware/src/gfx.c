@@ -184,7 +184,7 @@ static void palette_set(uint32_t i)
         TE_DIM[k] = rgb565_scale(BHUMI_TRK[k], 1u, 3u);
     }
 }
-}
+
 static inline uint16_t swap16(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }
 
 static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
