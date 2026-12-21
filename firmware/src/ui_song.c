@@ -100,7 +100,7 @@ UI_SMALL static void song_screen_draw(void)
     /* Header */
     cv_begin(240, 40, RGB(22, 32, 27));
 
-    cv_text(4, 2, &FONT_L, "JOURNEY", cream);
+    cv_text(4, 2, &FONT_S, "THE JOURNEY", cream);
 
     cv_text(5, 22, &FONT_S,
         arrangement_enabled ? "song mode" : "loop mode",
