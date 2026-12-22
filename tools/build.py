@@ -225,7 +225,68 @@ def build_app():
     (OUT / "felucca.bin").write_bytes(img)
     return bytes(img), syms, dis, rt
 
+# GAIA - Compiled flash usage report
+def gaia_memory_report(img, syms):
+    entries = []
 
+    flash_sections = {
+        ".text",
+        ".data",
+        ".ram_text",
+        ".c1_text",
+        ".rodata",
+    }
+
+    for line in syms.splitlines():
+        parts = line.split()
+
+        for i, part in enumerate(parts):
+            if part not in flash_sections:
+                continue
+
+            if i + 2 >= len(parts):
+                continue
+
+            try:
+                size = int(parts[i + 1], 16)
+            except ValueError:
+                continue
+
+            name = parts[i + 2]
+
+            if size > 0 and name not in flash_sections:
+                entries.append((size, part, name))
+
+            break
+
+    entries.sort(reverse=True)
+
+    report = [
+        "",
+        "========== GAIA MEMORY REPORT ==========",
+        f"App capacity:  {APP_SLOT:,} bytes",
+        f"App used:      {len(img):,} bytes",
+        f"App remaining: {APP_SLOT - len(img):,} bytes",
+        "",
+        "40 largest flash symbols:",
+        "",
+    ]
+
+    for size, section, name in entries[:40]:
+        report.append(
+            f"{size:>8,} B  {section:<12} {name}"
+        )
+
+    if not entries:
+        report.append("No sized symbols found.")
+
+    report.append(
+        "========================================"
+    )
+
+    output = "\n".join(report)
+    print(output)
+    (OUT / "gaia-memory-report.txt").write_text(output)
 def check(img, syms, dis, rt):
     errors, notes = [], []
     m = re.search(r"^([0-9a-f]+) .*\s_start$", syms, re.M)
@@ -345,7 +406,8 @@ def main():
             print("GAIA: Optimize firmware before rebuilding.")
         raise
 
-    print(f"GAIA: App flash remaining: {APP_SLOT - len(img)} bytes")
+        print(f"GAIA: App flash remaining: {APP_SLOT - len(img)} bytes")
+    gaia_memory_report(img, syms)
     errors, notes = check(img, syms, dis, rt)
     hal_err = mmio_check()
     errors += hal_err
