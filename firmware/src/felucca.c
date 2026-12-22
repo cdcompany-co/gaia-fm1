@@ -63,7 +63,9 @@
 #include "ui.c"
 #include "ui_song.c"
 #include "ui_studio.c"
-#include "icons.c"           /* parameter icons (FELUCCA_ICONS), used by ui_draw.c */
+/* GAIA - Icon system optimization test */
+#define FELUCCA_ICONS 0
+#include "icons.c"
 #include "ui_draw.c"
 #include "ui_vis.c"           /* the full-screen visualiser (HOME on HOME, 2.4) */
 #include "ui_layers.c"       /* hold a function button: what the keys and knobs do (TE style) */
