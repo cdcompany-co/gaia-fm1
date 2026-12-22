@@ -464,11 +464,22 @@ def main(out):
     except (OSError, ValueError):
         pass
     b = Builder()
+        # GAIA - Factory sample memory audit
+    print("========== GAIA SAMPLE REPORT ==========")
+
     if have_cc0:
         for name, kind in CC0_SETS:
-            if kind != "kit":                       # the CC0 KIT feeds the GM kit
+            if kind != "kit":
+                before = len(b.blob)
                 b.cc0_set(name, kind)
+                used = len(b.blob) - before
+                print(f"{name:<10} {used:>8,} bytes")
+
+    before = len(b.blob)
     b.gm_kit(have_cc0)
+    used = len(b.blob) - before
+    print(f"{'PERC':<10} {used:>8,} bytes")
+    print("========================================")
     if os.environ.get("FELUCCA_SLICE") == "1":       # SLICE's BREAK: only when that engine is built
         b.slice_break()                             # last: the sets' offsets stay as they were
     text = b.header()
