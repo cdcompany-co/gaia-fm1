@@ -51,6 +51,29 @@ int main(int argc, char **argv)
     }
     assert(lit > 2000 && distinct > 32);
     ppm("gaia-sacred-playing");
+    vis_select(1); assert(vis_style == 2u);
+    assert(((lights_word() >> 17) & 15u) == 2u);
+    lights_from_word(lights_word());
+    assert(vis_style == 2u);
+    memset(scope_buf, 0, sizeof scope_buf);
+    vs.kick = 0;
+    vis_name_t = 0;
+    ui.force = 1; vis_draw();
+    before = screen_hash();
+    assert(before != after);
+    ppm("gaia-kundalini-idle");
+    for (i = 0; i < SCOPE_N; i++) scope_buf[i] = 12000;
+    for (i = 0; i < 12u; i++) {
+        vis_kick_hit = 1; vis_hit = 15;
+        ui.force = 1; vis_draw();
+    }
+    assert(screen_hash() != before && ku_energy > 0 && cv_oy == 0);
+    memset(seen, 0, sizeof seen);
+    for (i = 0, distinct = 0; i < 240u * 240u; i++)
+        if (!seen[screen[i]]) { seen[screen[i]] = 1; distinct++; }
+    assert(distinct > 32);
+    ppm("gaia-kundalini-playing");
+    printf("Kundalini: musical activity, settings, %u colours PASS\n", distinct);
     vis_select(1); assert(vis_style == 0);
     vis_select(-1); assert(vis_style == VIS_N - 1u);
     lights_from_word((lights_word() & ~(15u << 17)) | (15u << 17));

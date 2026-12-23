@@ -95,7 +95,7 @@ static uint8_t usb_serial;                      /* menu USB SERIAL: 1 = the seri
 static uint8_t usb_rate;                        /* menu USB RATE (2.7 beta): 0 AUTO, 1 44.1, 2 48 kHz (usb.c usb_rate_mode, at the next start) */
 static uint8_t cpu1_off;                        /* menu 2ND CORE: 1 = OFF, every render unit on core 0 (cpu1.h cpu1_units);
                                                  * 2.7: ON by default (bit 26 set = OFF); core 1 starts at power-on only when ON */
-#define GAIA_VIS_COUNT 2u
+#define GAIA_VIS_COUNT 3u
 _Static_assert(GAIA_VIS_COUNT <= 16u, "visualizer selection fits settings bits 17..20");
 static uint8_t vis_style; /* GAIA visualizer selection */
 static uint8_t knob_accel_off;                  /* menu KNOB ACCEL (2.7): 1 = OFF, one value a detent however fast (ui_input.c accel) */

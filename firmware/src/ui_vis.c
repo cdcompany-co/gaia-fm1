@@ -6,7 +6,7 @@
 #define VIS_N GAIA_VIS_COUNT
 
 static const char *const VIS_NAME[VIS_N] = {
-    "LIVING EARTH", "SACRED GEOMETRY"
+    "LIVING EARTH", "SACRED GEOMETRY", "KUNDALINI"
 };
 
 /* Shared musical activity */
@@ -162,6 +162,7 @@ static void vis_update(void)
 
 #include "gaia_living.h"
 #include "gaia_sacred.h"
+#include "gaia_kundalini.h"
 
 /* GAIA - HIGHER CONSCIOUSNESS, the full-screen visualizer collection */
 static void vis_draw(void)
@@ -176,14 +177,16 @@ static void vis_draw(void)
     }
 
     vis_update();
-    if (vis_style == 1u) gaia_sacred_update();
+    if (vis_style == 2u) gaia_kundalini_update();
+    else if (vis_style == 1u) gaia_sacred_update();
     else gaia_living_update();
 
     for (pass = 0; pass < 2u; pass++) {
         cv_begin(240, 120, vis_style == 1u ? RGB(9, 3, 22) : C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
 
-        if (vis_style == 1u) gaia_sacred_draw();
+        if (vis_style == 2u) gaia_kundalini_draw();
+        else if (vis_style == 1u) gaia_sacred_draw();
         else gaia_living_draw();
 
         if (!pass && (vis_name_t || ui.msg_t)) {
