@@ -3,10 +3,10 @@
 /* GAIA - Visual Mode | CDCompany */
 /* Derived from the SLOOP visualizer system. */
 
-#define VIS_N 1u
+#define VIS_N GAIA_VIS_COUNT
 
 static const char *const VIS_NAME[VIS_N] = {
-    "LIVING EARTH"
+    "LIVING EARTH", "SACRED GEOMETRY"
 };
 
 /* Shared musical activity */
@@ -23,6 +23,7 @@ static int vis_shown(void)
 
 static void vis_open(void)
 {
+    if (vis_style >= VIS_N) vis_style = 0;
     vis_on = 1;
     vis_name_t = 30;
     ui.force = 1;
@@ -160,8 +161,9 @@ static void vis_update(void)
 }
 
 #include "gaia_living.h"
+#include "gaia_sacred.h"
 
-/* GAIA Visual Mode */
+/* GAIA - HIGHER CONSCIOUSNESS, the full-screen visualizer collection */
 static void vis_draw(void)
 {
     uint32_t pass;
@@ -174,17 +176,19 @@ static void vis_draw(void)
     }
 
     vis_update();
-    gaia_living_update();
+    if (vis_style == 1u) gaia_sacred_update();
+    else gaia_living_update();
 
     for (pass = 0; pass < 2u; pass++) {
-        cv_begin(240, 120, C_BLACK);
+        cv_begin(240, 120, vis_style == 1u ? RGB(9, 3, 22) : C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
 
-        gaia_living_draw();
+        if (vis_style == 1u) gaia_sacred_draw();
+        else gaia_living_draw();
 
         if (!pass && (vis_name_t || ui.msg_t)) {
             const char *s = ui.msg_t
-                ? ui.msg : VIS_NAME[0];
+                ? ui.msg : VIS_NAME[vis_style];
 
             cv_rect(0, 0, 240, 20, C_BLACK);
 
@@ -192,9 +196,13 @@ static void vis_draw(void)
                 120 - text_w(&FONT_S, s) / 2,
                 2, &FONT_S, s, C_WHITE);
 
-            if (!ui.msg_t)
-                cv_text(4, 2, &FONT_S,
-                        "1/1", C_DIM);
+            if (!ui.msg_t) {
+                char b[12];
+                fmt_int(b, vis_style + 1);
+                str_cpy(b + str_len(b), "/", 2);
+                fmt_int(b + str_len(b), VIS_N);
+                cv_text(4, 2, &FONT_S, b, C_DIM);
+            }
         }
 
         cv_oy = 0;
@@ -205,12 +213,12 @@ static void vis_draw(void)
         vis_name_t--;
 }
 
-/* Reserved for future GAIA visualizers */
+/* SELECT cycles in either direction; the standard settings word keeps the style. */
 static void vis_select(int32_t s)
 {
-    (void)s;
-
-    vis_style = 0;
+    int32_t next = (int32_t)vis_style + s % (int32_t)VIS_N;
+    if (next < 0) next += VIS_N;
+    vis_style = (uint8_t)(next % (int32_t)VIS_N);
     vis_name_t = 30;
     ui.force = 1;
 }

@@ -29,6 +29,7 @@ test_case len_test
 test_case drum_steal_test
 test_case chop_attack_test
 test_case knob_walk_test "$OUT"
+test_case gaia_vis_test "$OUT"
 test_case font_test
 test_case project_test
 test_case midi_uart_test

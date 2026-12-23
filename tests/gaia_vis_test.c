@@ -1,0 +1,60 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Higher Consciousness: exercise the real framebuffer and settings path. */
+#define UI_PAGES_HARNESS_ONLY
+#include "ui_pages_test.c"
+
+static uint32_t screen_hash(void)
+{
+    uint32_t i, h = 2166136261u;
+    for (i = 0; i < 240u * 240u; i++) h = (h ^ screen[i]) * 16777619u;
+    return h;
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t i, first, before, after, lit, distinct = 0;
+    static uint8_t seen[65536];
+    outdir = argc > 1 ? argv[1] : "build/host-quick";
+    panel = PANEL_DEFAULT;
+    layers_init();
+    palette_set(0);
+    host_tracks_init();
+    vis_open();
+    vis_name_t = 0;
+    vis_style = 0;
+    ui.force = 1;
+    vis_draw();
+    first = screen_hash();
+    ppm("gaia-living-earth");
+    vis_select(1);
+    assert(vis_style == 1u);
+    assert(((lights_word() >> 17) & 15u) == 1u);
+    lights_from_word(lights_word());
+    assert(vis_style == 1u);
+    vis_name_t = 0;
+    vis_draw();
+    before = screen_hash();
+    assert(before != first);
+    ppm("gaia-sacred-idle");
+    /* A simulated live musical peak, track pulse and kick. */
+    for (i = 0; i < SCOPE_N; i++) scope_buf[i] = 12000;
+    for (i = 0; i < 12u; i++) {
+        trk[0].peak = 14000; trk[1].peak = 9000; drums.peak = 11000;
+        vis_kick_hit = 1; vis_hit = 15;
+        ui.force = 1; vis_draw();
+    }
+    after = screen_hash();
+    assert(after != before && sacred_energy > 0 && cv_oy == 0);
+    for (i = 0, lit = 0; i < 240u * 240u; i++) {
+        if (screen[i] != swap16(RGB(9, 3, 22))) lit++;
+        if (!seen[screen[i]]) { seen[screen[i]] = 1; distinct++; }
+    }
+    assert(lit > 2000 && distinct > 32);
+    ppm("gaia-sacred-playing");
+    vis_select(1); assert(vis_style == 0);
+    vis_select(-1); assert(vis_style == VIS_N - 1u);
+    lights_from_word((lights_word() & ~(15u << 17)) | (15u << 17));
+    assert(vis_style == 0u);
+    printf("Higher Consciousness: switching, settings, motion, %u drawn pixels, %u colours PASS\n", lit, distinct);
+    return 0;
+}

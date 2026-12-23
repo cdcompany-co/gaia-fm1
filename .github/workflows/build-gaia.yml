@@ -193,5 +193,6 @@ jobs:
             build/gaia-build.log
             build/gaia-memory-report.txt
             build/gaia-tests.log
+            build/host-quick/gaia-*.ppm
           if-no-files-found: ignore
           retention-days: 30
