@@ -36,6 +36,7 @@ static void open_family(uint32_t f) {(void)f;ui.home=1;}
 static int32_t panel_enc(uint32_t i) {int32_t s=enc[i];enc[i]=0;return s;}
 static void song_backup(void) {}
 static void song_restore(void) {}
+#include "song_draw_host.h"
 #include "../firmware/src/ui_song.c"
 static void press(uint32_t b) {song_screen_input(1u<<panel.btn[b],0);}
 
@@ -72,7 +73,12 @@ int main(int argc,char **argv)
     arrangement.entry[1]=(arr_entry_t){1,8};
     arrangement.entry[2]=(arr_entry_t){2,8};
     arrangement.entry[3]=(arr_entry_t){3,4};
-    palette_set(2);song_screen_draw();
+    /* Exercise the active destination marker and audio-reactive landscape. */
+    song.playing=1;arrangement_clock.running=1;
+    arrangement_clock.index=1;arrangement_clock.bar=2;
+    gaia_audio_energy=1023;palette_set(2);song_screen_draw();
+    song.playing=0;arrangement_clock.running=0;gaia_audio_energy=0;
+    ui.force=1;song_screen_draw();
     if(argc>1) {
         FILE *f=fopen(argv[1],"wb");assert(f);
         fprintf(f,"P6\n240 240\n255\n");
