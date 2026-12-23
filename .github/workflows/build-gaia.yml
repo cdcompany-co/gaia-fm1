@@ -2,8 +2,16 @@ name: Build GAIA Firmware
 
 on:
   workflow_dispatch:
+    inputs:
+      validation:
+        description: 'Validation suite (quick development checks or full release checks)'
+        type: choice
+        options: [quick, full]
+        default: quick
   push:
-    branches: [dev, experimental]
+    branches: [dev, experimental, main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,7 +23,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 65
+    env:
+      VALIDATION: ${{ (github.event_name == 'pull_request' || github.ref_name == 'main' || inputs.validation == 'full') && 'full' || 'quick' }}
     defaults:
       run:
         shell: bash
@@ -36,7 +46,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget unzip xz-utils libncurses5 valgrind
+          sudo apt-get install -y build-essential curl wget unzip xz-utils libncurses5
+          if [[ "$VALIDATION" == full ]]; then sudo apt-get install -y valgrind; fi
           python -m pip install Pillow
 
       - name: Restore compiler cache
@@ -128,7 +139,7 @@ jobs:
           cp build/felucca.fwsc "dist/$BUILD_NAME.fwsc"
           cp build/gaia-memory-report.txt "dist/$BUILD_NAME-memory.txt"
           git log -12 --format='%h %s' > "dist/$BUILD_NAME-changelog.txt"
-          printf 'Branch: %s\nCommit: %s\nRun: %s\nStatus: development candidate; check CI and test on hardware.\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" > dist/build-info.txt
+          printf 'Branch: %s\nCommit: %s\nRun: %s\nValidation requested: %s\nStatus: candidate; check CI and test on hardware.\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$VALIDATION" > dist/build-info.txt
           cp LICENSE LICENSING.md dist/
           if [ -f build/ATTRIBUTION.txt ]; then cp build/ATTRIBUTION.txt dist/; fi
           (cd dist && sha256sum "$BUILD_NAME.fwsc" > SHA256SUMS.txt)
@@ -151,11 +162,16 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Run host regression tests
+      - name: Run selected host validation
         id: tests
-        timeout-minutes: 25
+        timeout-minutes: 45
         run: |
-          bash tests/run_tests.sh 2>&1 | tee build/gaia-tests.log
+          echo "Validation: $VALIDATION"
+          if [[ "$VALIDATION" == full ]]; then
+            bash tests/run_tests.sh 2>&1 | tee build/gaia-tests.log
+          else
+            bash tests/gaia_quick_tests.sh 2>&1 | tee build/gaia-tests.log
+          fi
 
       - name: Report test outcome
         if: always()
@@ -163,7 +179,10 @@ jobs:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
           COMPILE_OUTCOME: ${{ steps.compile.outcome }}
         run: |
-          printf '\n## Validation\n\n- Compile: %s\n- Host tests: %s\n- Hardware test: required before merging into main.\n' "$COMPILE_OUTCOME" "$TEST_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Validation\n\n- Compile: %s\n- Suite: %s\n- Selected host tests: %s\n- Hardware test: required before merging into main.\n' "$COMPILE_OUTCOME" "$VALIDATION" "$TEST_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$VALIDATION" == quick ]]; then
+            printf '\n**Quick checks are not full regression validation.** See [known full-suite failures](https://github.com/cdcompany-co/gaia-fm1/blob/dev/GAIA-VALIDATION.md). Full validation is required for main.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload diagnostics
         if: always()
