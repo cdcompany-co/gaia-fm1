@@ -406,7 +406,7 @@ def main():
             print("GAIA: Optimize firmware before rebuilding.")
         raise
 
-        print(f"GAIA: App flash remaining: {APP_SLOT - len(img)} bytes")
+    print(f"GAIA: App flash remaining: {APP_SLOT - len(img)} bytes")
     gaia_memory_report(img, syms)
     errors, notes = check(img, syms, dis, rt)
     hal_err = mmio_check()

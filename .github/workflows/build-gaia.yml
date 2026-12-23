@@ -2,14 +2,23 @@ name: Build GAIA Firmware
 
 on:
   workflow_dispatch:
+  push:
+    branches: [dev, experimental]
 
 permissions:
   contents: read
 
+concurrency:
+  group: gaia-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Checkout GAIA
@@ -17,6 +26,7 @@ jobs:
         with:
           submodules: recursive
           lfs: true
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -26,22 +36,143 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential curl wget unzip xz-utils libncurses5
+          sudo apt-get install -y build-essential curl wget unzip xz-utils libncurses5 valgrind
           python -m pip install Pillow
 
+      - name: Restore compiler cache
+        id: compiler
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.jieli
+          key: gaia-jieli-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/get_toolchain.sh') }}-v1
+
       - name: Download JieLi compiler
+        if: steps.compiler.outputs.cache-hit != 'true'
         run: bash tools/get_toolchain.sh
 
-      - name: Download AC79 SDK
+      - name: Save compiler cache
+        if: steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.jieli
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
+
+      - name: Restore SDK files
+        id: sdk
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/cfg_tool.bin
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/cfg/eq_cfg_hw.bin
+          key: gaia-ac79-v1.2.1-2023-12-13-v1
+
+      - name: Download AC79 SDK with retries
+        if: steps.sdk.outputs.cache-hit != 'true'
         run: |
-          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+          for attempt in 1 2 3; do
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            if git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"; then
+              exit 0
+            fi
+            sleep "$((attempt * 5))"
+          done
+          exit 1
+
+      - name: Check pinned SDK files
+        run: |
+          cd "$HOME/fw-AC79_AIoT_SDK/cpu/wl82/tools"
+          sha256sum -c <<'CHECKSUMS'
+          4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4  uboot.boot
+          276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b  cfg_tool.bin
+          41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d  cfg/eq_cfg_hw.bin
+          CHECKSUMS
+
+      - name: Save SDK cache
+        if: steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/cfg_tool.bin
+            ~/fw-AC79_AIoT_SDK/cpu/wl82/tools/cfg/eq_cfg_hw.bin
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
+
+      - name: Set build name
+        id: meta
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          header = Path("firmware/src/gaia_version.h").read_text()
+          version = re.search(r'^#define GAIA_VERSION "(\d+\.\d+\.\d+)"$', header, re.M).group(1)
+          stage = re.search(r'^#define GAIA_STAGE "(ALPHA|BETA|RELEASE)"$', header, re.M).group(1).lower()
+          branch = re.sub(r'[^A-Za-z0-9._-]', '-', os.environ["GITHUB_REF_NAME"])
+          name = f"GAIA-{version}-{stage}-{branch}-build{os.environ['GITHUB_RUN_NUMBER']}-{os.environ['GITHUB_SHA'][:7]}"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"name={name}", file=out)
+          PY
 
       - name: Compile firmware
-        run: bash build.sh
+        id: compile
+        run: |
+          mkdir -p build
+          bash build.sh 2>&1 | tee build/gaia-build.log
 
-      - name: Upload firmware
+      - name: Package development candidate
+        id: package
+        env:
+          BUILD_NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          mkdir -p dist
+          cp build/felucca.fwsc "dist/$BUILD_NAME.fwsc"
+          cp build/gaia-memory-report.txt "dist/$BUILD_NAME-memory.txt"
+          git log -12 --format='%h %s' > "dist/$BUILD_NAME-changelog.txt"
+          printf 'Branch: %s\nCommit: %s\nRun: %s\nStatus: development candidate; check CI and test on hardware.\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" > dist/build-info.txt
+          cp LICENSE LICENSING.md dist/
+          if [ -f build/ATTRIBUTION.txt ]; then cp build/ATTRIBUTION.txt dist/; fi
+          (cd dist && sha256sum "$BUILD_NAME.fwsc" > SHA256SUMS.txt)
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          report = Path("build/gaia-memory-report.txt").read_text()
+          remaining = int(re.search(r"App remaining:\s*([\d,]+)", report).group(1).replace(",", ""))
+          if remaining < 5000:
+              print(f"::warning::GAIA has only {remaining} bytes of app flash remaining")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print("## GAIA firmware memory\n\n" + "\n".join(line for line in report.splitlines() if line.startswith("App ")), file=summary)
+          PY
+
+      - name: Upload firmware candidate
         uses: actions/upload-artifact@v4
         with:
-          name: GAIA-development-build
-          path: build/felucca.fwsc
+          name: ${{ steps.meta.outputs.name }}
+          path: dist/
           if-no-files-found: error
+          retention-days: 90
+
+      - name: Run host regression tests
+        id: tests
+        timeout-minutes: 25
+        run: |
+          bash tests/run_tests.sh 2>&1 | tee build/gaia-tests.log
+
+      - name: Report test outcome
+        if: always()
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+          COMPILE_OUTCOME: ${{ steps.compile.outcome }}
+        run: |
+          printf '\n## Validation\n\n- Compile: %s\n- Host tests: %s\n- Hardware test: required before merging into main.\n' "$COMPILE_OUTCOME" "$TEST_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GAIA-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            build/gaia-build.log
+            build/gaia-memory-report.txt
+            build/gaia-tests.log
+          if-no-files-found: ignore
+          retention-days: 30

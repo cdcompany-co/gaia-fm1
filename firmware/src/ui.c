@@ -2,8 +2,9 @@
  * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments */
 /* Felucca user interface. Four columns map to KNOB 1..4. Rendering is lazy:
  * every element remembers what it last drew and is redrawn only on change. */
+#include "gaia_version.h"
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "GAIA 0.3.2 ALPHA"  /* the beat machine firmware for the FM-1 (based on Felucca) */
+#define FELUCCA_VERSION "GAIA " GAIA_VERSION_LABEL  /* the beat machine firmware for the FM-1 (based on Felucca) */
 #endif
 static void project_save(uint32_t slot);
 static void arrangement_save(void);
