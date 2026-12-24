@@ -73,7 +73,25 @@ int main(int argc, char **argv)
         if (!seen[screen[i]]) { seen[screen[i]] = 1; distinct++; }
     assert(distinct > 32);
     ppm("gaia-kundalini-playing");
-    printf("Kundalini: musical activity, settings, %u colours PASS\n", distinct);
+    /* A single note must awaken the chakras sequentially, even on release. */
+    ku_energy = 0; ku_pulse[0] = ku_pulse[1] = 0;
+    ku_gap = ku_clock = 0;
+    memset(&vs, 0, sizeof vs);
+    vs.lvl[4] = 800; vs.flash[0] = 8;
+    gaia_kundalini_update();
+    assert(ku_pulse[0] == 1 && ku_glow(0) > 200 && ku_glow(130) == 0);
+    vs.flash[0] = 0;
+    for (i = 0; i < 11u; i++) gaia_kundalini_update();
+    assert(ku_glow(60) > 90);
+    vs.lvl[4] = 0;
+    { uint32_t reached = 0;
+      for (i = 0; i < 65u; i++) {
+          gaia_kundalini_update();
+          if (ku_glow(130) > 180) reached = 1;
+      }
+      assert(reached && !ku_pulse[0] && !ku_pulse[1]);
+    }
+    printf("Kundalini: traveling pulse, release, settings, %u colours PASS\n", distinct);
     vis_select(1); assert(vis_style == 0);
     vis_select(-1); assert(vis_style == VIS_N - 1u);
     lights_from_word((lights_word() & ~(15u << 17)) | (15u << 17));
