@@ -750,16 +750,123 @@ if (song.playing &&
         sheet_bar(H_GRAPH - 16, SHEET_N, val, ui.sheet - 1u, TE_DIM[song.sel & 3u]);
     }
 }
+/* GAIA Chord Lab: UI-only snapshot of the selected track's input harmony.
+ * No changes to voice allocation, recording, MIDI or project storage. */
+#include "gaia_chord.h"
+enum { CL_NONE, CL_LIVE, CL_ARP, CL_SEQ, CL_LAST };
+static cl_notes_t cl_view, cl_last[NTRK];
+static uint8_t cl_source, cl_active[NTRK];
+
+UI_SMALL static void cl_update(const track_t *t)
+{
+    uint32_t ti = trk_index(t), i, j, roots = 0;
+    cl_notes_t v = {0, CL_UNKNOWN, CL_UNKNOWN};
+    uint8_t src = CL_NONE;
+    if (t->p[P_AMODE]) {
+        for (i = 0; i < t->nheld && i < 16u; i++) {
+            uint32_t n = t->held[i], s = held_key[ti][i];
+            if (s) {
+                n = kb_pitch(t, (s & 31u) - 1u, (int32_t)(s >> 5) - 3);
+                if (n == KB_SILENT) continue;
+                n = (uint32_t)clamp((int32_t)n + held_dt[ti][i], 0, 127);
+            }
+            cl_add(&v, n);
+        }
+        if (v.mask) src = CL_ARP;
+    }
+    if (!v.mask) {
+        for (i = 0; i < 4u; i++) {
+            uint32_t bits = live_held[ti][i] | sus_wait[ti][i];
+            if (kh_on(t)) bits |= kh_set[ti][i];
+            for (j = 0; bits && j < 32u; j++, bits >>= 1)
+                if (bits & 1u) cl_add(&v, i * 32u + j);
+        }
+        if (v.mask) src = CL_LIVE;
+    }
+    if (v.mask && t->p[P_CHORD]) {
+        for (i = 0; i < 27u; i++)
+            if (kb_kind[i] == KS_NOTE && kb_trk[i] == ti && kb_n[i] > 1u) {
+                v.hint = kb_root[i] % 12u;
+                roots++;
+            }
+        if (roots != 1u) v.hint = CL_UNKNOWN;
+    }
+    if (!v.mask && song.playing) {
+        for (i = 0; i < t->seq_n && i < 4u; i++) cl_add(&v, t->seq_notes[i]);
+        if (v.mask) src = CL_SEQ;
+    }
+    if (v.mask) {
+        /* Keep the full chord in LAST when fingers are released one at a time. */
+        if (src != cl_active[ti] || src == CL_SEQ ||
+            (v.mask & ~cl_last[ti].mask) || v.mask == cl_last[ti].mask)
+            cl_last[ti] = v;
+        cl_active[ti] = src;
+    } else {
+        cl_active[ti] = CL_NONE;
+        if (cl_last[ti].mask) { v = cl_last[ti]; src = CL_LAST; }
+    }
+    cl_view = v;
+    cl_source = src;
+}
+
 UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
 {
-    static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
-    uint32_t i, mask = scale_mask(t);
+    static const char *const source[] = {"PLAY NOTES", "LIVE INPUT", "ARP INPUT", "SEQUENCE", "LAST CHORD"};
+    static const uint8_t white[] = {0, 2, 4, 5, 7, 9, 11};
+    static const uint8_t black[] = {1, 3, 6, 8, 10};
+    static const uint8_t black_x[] = {1, 2, 4, 5, 6};
+    cl_match_t m = cl_recognize(cl_view);
+    char name[32], notes[48];
+    uint32_t i, n = 0, scale = scale_mask(t);
+    int32_t x;
+    const felucca_font_t *font = &FONT_L;
+    uint16_t active = cl_source == CL_LAST ? C_GRAY : c;
+    cv_text(4, 0, &FONT_S, source[cl_source], cl_source == CL_LAST ? C_GRAY : C_HI);
+    cv_text(236 - text_w(&FONT_S, "HARMONY"), 0, &FONT_S, "HARMONY", c);
+    if (!cl_view.mask) {
+        str_cpy(name, "--", sizeof name);
+    } else if (m.root == CL_UNKNOWN) {
+        str_cpy(name, "NOTE SET", sizeof name);
+    } else {
+        str_cpy(name, N_NOTE[m.root], sizeof name);
+        if (m.quality[0]) {
+            str_cpy(name + str_len(name), " ", sizeof name - str_len(name));
+            str_cpy(name + str_len(name), m.quality, sizeof name - str_len(name));
+        }
+        if (cl_view.bass % 12u != m.root) {
+            str_cpy(name + str_len(name), "/", sizeof name - str_len(name));
+            str_cpy(name + str_len(name), N_NOTE[cl_view.bass % 12u], sizeof name - str_len(name));
+        }
+    }
+    if (text_w(font, name) > 232) font = &FONT_S;
+    cv_text((240 - text_w(font, name)) / 2, 19, font, active);
+    notes[0] = 0;
     for (i = 0; i < 12u; i++) {
-        uint32_t deg = (i + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
-        int32_t x = 6 + (int32_t)i * 19;
-        uint16_t col = (mask >> deg) & 1u ? (deg == 0u ? C_WHITE : c) : C_DIM;
-        cv_rect(x, BLACK[i] ? 10 : 40, 16, 1, col);
-        cv_rect(x + 7, BLACK[i] ? 10 : 40, 1, 40, col);
+        uint32_t pc = (i + (cl_view.bass < 128u ? cl_view.bass % 12u : 0u)) % 12u;
+        if (!(cl_view.mask & (1u << pc))) continue;
+        if (n) notes[n++] = ' ';
+        str_cpy(notes + n, N_NOTE[pc], sizeof notes - n);
+        n = str_len(notes);
+    }
+    if (text_w(&FONT_S, notes) > 232) str_cpy(notes, "SEE KEYS BELOW", sizeof notes);
+    cv_text((240 - text_w(&FONT_S, notes)) / 2, 53, &FONT_S, notes, C_HI);
+    /* One octave: active notes filled, scale tones marked with a thin bar. */
+    for (i = 0; i < 7u; i++) {
+        uint32_t pc = white[i], deg = (pc + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
+        uint32_t on = (cl_view.mask >> pc) & 1u;
+        x = 5 + (int32_t)i * 33;
+        cv_rect(x, 78, 31, 44, on ? active : C_LINE);
+        if (!on) cv_rect(x + 1, 79, 29, 42, C_BLACK);
+        if ((scale >> deg) & 1u) cv_rect(x + 8, 119, 15, 2, c);
+        cv_text(x + (31 - text_w(&FONT_S, N_NOTE[pc])) / 2, 101, &FONT_S, N_NOTE[pc], on ? C_BLACK : C_GRAY);
+    }
+    for (i = 0; i < 5u; i++) {
+        uint32_t pc = black[i], deg = (pc + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
+        uint32_t on = (cl_view.mask >> pc) & 1u;
+        x = 5 + (int32_t)black_x[i] * 33 - 10;
+        cv_rect(x - 1, 78, 22, 24, C_BLACK);
+        cv_rect(x, 78, 20, 22, on ? active : C_LINE);
+        if ((scale >> deg) & 1u) cv_rect(x + 4, 97, 12, 2, c);
     }
 }
 
@@ -832,6 +939,13 @@ UI_SMALL static uint32_t graph_signature(void)
             h = str_hash(str_hash(str_hash(h ^ ui.big_c[i] * 31u, ui.big_v[i]), ui.big_l[i]), ui.big_u[i]);
     if (ui.home)
         return h ^ (ui.frame / 2u);                  /* scope: redraw every other frame */
+    if (pg->graph == GR_SCALE && !is_drum(t)) {
+        cl_update(t);
+        h = h * 31u + cl_view.mask;
+        h = h * 31u + cl_view.bass;
+        h = h * 31u + cl_view.hint;
+        h = h * 31u + cl_source;
+    }
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u;
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
@@ -1175,6 +1289,7 @@ UI_SMALL static void draw_graph(void)
             graph_roll(t, c);
             break;
         case GR_SCALE:
+            cv_oy = 0;
             graph_scale(t, c);
             break;
         case GR_FX:
@@ -1204,9 +1319,9 @@ UI_SMALL static void draw_graph(void)
         }
     }
     top = !ui.home && !drum_note && (pg->graph == GR_BROWSE || pg->graph == GR_SLOTS || pg->graph == GR_USER ||
-                                     pg->graph == GR_ROLL || big_page(pg));   /* these draw from the top */
+                                     pg->graph == GR_ROLL || pg->graph == GR_SCALE || big_page(pg));   /* these draw from the top */
     cv_oy = 0;
-    if (ui.hot_t && settings.zoom && !(top && (big_page(pg) || pg->graph == GR_ROLL) && !drum_note)) {   /* (the big values show it already) */                 /* focus (menu ZOOM): the touched value, large and white */
+    if (ui.hot_t && settings.zoom && !(top && (big_page(pg) || pg->graph == GR_ROLL || pg->graph == GR_SCALE) && !drum_note)) {   /* (the big values show it already) */                 /* focus (menu ZOOM): the touched value, large and white */
         int32_t x;
         top = 1;
         cv_rect(0, 0, 150, 50, C_BLACK);
