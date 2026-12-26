@@ -839,7 +839,7 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
         }
     }
     if (text_w(font, name) > 232) font = &FONT_S;
-    cv_text((240 - text_w(font, name)) / 2, 19, font, active);
+    cv_text((240 - text_w(font, name)) / 2, 19, font, name, active);
     notes[0] = 0;
     for (i = 0; i < 12u; i++) {
         uint32_t pc = (i + (cl_view.bass < 128u ? cl_view.bass % 12u : 0u)) % 12u;
