@@ -817,12 +817,13 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
     static const uint8_t black_x[] = {1, 2, 4, 5, 6};
     cl_match_t m = cl_recognize(cl_view);
     char name[32], notes[48];
-    uint32_t i, n = 0, scale = scale_mask(t);
+    uint32_t i, n = 0, scale = scale_mask(t), mods = chord_mods(song.sel);
+    const char *mode = !t->p[P_CHORD] ? "HARMONY" : chord_lock[song.sel] ? "MOD LOCK" : "MOD HOLD";
     int32_t x;
     const felucca_font_t *font = &FONT_L;
     uint16_t active = cl_source == CL_LAST ? C_GRAY : c;
     cv_text(4, 0, &FONT_S, source[cl_source], cl_source == CL_LAST ? C_GRAY : C_HI);
-    cv_text(236 - text_w(&FONT_S, "HARMONY"), 0, &FONT_S, "HARMONY", c);
+    cv_text(236 - text_w(&FONT_S, mode), 0, &FONT_S, mode, c);
     if (!cl_view.mask) {
         str_cpy(name, "--", sizeof name);
     } else if (m.root == CL_UNKNOWN) {
@@ -839,7 +840,7 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
         }
     }
     if (text_w(font, name) > 232) font = &FONT_S;
-    cv_text((240 - text_w(font, name)) / 2, 19, font, name, active);
+    cv_text((240 - text_w(font, name)) / 2, 16, font, name, active);
     notes[0] = 0;
     for (i = 0; i < 12u; i++) {
         uint32_t pc = (i + (cl_view.bass < 128u ? cl_view.bass % 12u : 0u)) % 12u;
@@ -849,14 +850,25 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
         n = str_len(notes);
     }
     if (text_w(&FONT_S, notes) > 232) str_cpy(notes, "SEE KEYS BELOW", sizeof notes);
-    cv_text((240 - text_w(&FONT_S, notes)) / 2, 53, &FONT_S, notes, C_HI);
+    cv_text((240 - text_w(&FONT_S, notes)) / 2, 48, &FONT_S, notes, C_HI);
+    if (t->p[P_CHORD]) {
+        static const char *const mod_names[] = {"C#9", "D#I0", "F#3", "G#7", "A#4"};
+        static const uint8_t mod_bits[] = {CM_NINE, CM_INV_MASK, CM_MINOR, CM_SEVEN, CM_SUS4};
+        for (i = 0; i < 5u; i++) {
+            char b[6];
+            str_cpy(b, mod_names[i], sizeof b);
+            if (i == 1u) b[3] = (char)('0' + ((mods & CM_INV_MASK) / CM_INV));
+            cv_text(24 + 48 * (int32_t)i - text_w(&FONT_S, b) / 2, 64, &FONT_S, b,
+                    mods & mod_bits[i] ? c : C_DIM);
+        }
+    }
     /* One octave: active notes filled, scale tones marked with a thin bar. */
     for (i = 0; i < 7u; i++) {
         uint32_t pc = white[i], deg = (pc + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
         uint32_t on = (cl_view.mask >> pc) & 1u;
         x = 5 + (int32_t)i * 33;
-        cv_rect(x, 78, 31, 44, on ? active : C_LINE);
-        if (!on) cv_rect(x + 1, 79, 29, 42, C_BLACK);
+        cv_rect(x, 82, 31, 40, on ? active : C_LINE);
+        if (!on) cv_rect(x + 1, 83, 29, 38, C_BLACK);
         if ((scale >> deg) & 1u) cv_rect(x + 8, 119, 15, 2, c);
         cv_text(x + (31 - text_w(&FONT_S, N_NOTE[pc])) / 2, 101, &FONT_S, N_NOTE[pc], on ? C_BLACK : C_GRAY);
     }
@@ -864,8 +876,8 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
         uint32_t pc = black[i], deg = (pc + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
         uint32_t on = (cl_view.mask >> pc) & 1u;
         x = 5 + (int32_t)black_x[i] * 33 - 10;
-        cv_rect(x - 1, 78, 22, 24, C_BLACK);
-        cv_rect(x, 78, 20, 22, on ? active : C_LINE);
+        cv_rect(x - 1, 82, 22, 21, C_BLACK);
+        cv_rect(x, 82, 20, 19, on ? active : C_LINE);
         if ((scale >> deg) & 1u) cv_rect(x + 4, 97, 12, 2, c);
     }
 }
@@ -945,6 +957,7 @@ UI_SMALL static uint32_t graph_signature(void)
         h = h * 31u + cl_view.bass;
         h = h * 31u + cl_view.hint;
         h = h * 31u + cl_source;
+        h = h * 31u + chord_mods(song.sel) + 64u * chord_lock[song.sel];
     }
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u;
     for (i = 0; i < P_COUNT; i++)
@@ -1521,6 +1534,10 @@ UI_SMALL static void draw_columns(void)
     for (c = 0; c < 4u; c++) {
         int16_t *vp;
         const param_desc_t *d = page_desc(cur_page(), c, &vp);
+        if (cur_page()->graph == GR_SCALE && cur_page()->id[0] == P_TRANS && c == 3u) {
+            draw_column(c, "MODS", chord_lock[song.sel] ? "LOCK" : "HOLD", "", VAL(c), -1, ICON_NONE);
+            continue;
+        }
         if (cur_page()->graph == GR_SLOTS && c == 1u) {   /* 2.6: ERASE, lit while the slot holds a project */
             draw_column(1, "ERASE", "--", "", project_used((uint32_t)song.g[G_SLOT] - 1u) ? C_HI : C_DIM, -1, ICON_AUTO);
             continue;

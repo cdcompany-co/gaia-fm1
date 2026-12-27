@@ -25,6 +25,51 @@ static void recognition_test(void)
     }
 }
 
+static void performance_test(track_t *t)
+{
+    uint8_t notes[4];
+    uint32_t type, n, i;
+    t->p[P_ROOT] = 0;
+    t->p[P_VLEAD] = 0;
+    for (type = 6; type <= (uint32_t)CHORD_MAX; type++) {
+        t->p[P_CHORD] = (int16_t)type;
+        n = chord_notes(t, 60, notes);
+        assert(n >= 3u && n <= 4u && notes[0] == 60u);
+        for (i = 0; i < n; i++)
+            assert(notes[i] == 60 + CHORD_FIXED[type - 6][i]);
+        n = chord_notes(t, 126, notes);
+        assert(n >= 1u && n <= 4u && notes[n - 1] <= 127u);
+    }
+    t->p[P_CHORD] = 6; /* fixed major */
+    assert(chord_play_notes(t, 60, CM_MINOR, notes) == 3 && notes[1] == 63);
+    assert(chord_play_notes(t, 60, CM_INV, notes) == 3 && notes[0] == 64);
+    assert(chord_play_notes(t, 60, 2u * CM_INV, notes) == 3 && notes[0] == 67);
+    assert(chord_play_notes(t, 60, CM_SEVEN | CM_NINE, notes) == 4 && notes[3] == 74);
+    /* Page 2 KNOB 4 turns lock on/off. A locked modifier persists across release;
+     * tapping it again clears it. Other tracks retain their own setting. */
+    for (i = 0; i < NPAGES && !(PAGES[i].graph == GR_SCALE && PAGES[i].id[0] == P_TRANS); i++);
+    assert(i < NPAGES);
+    ui.page = (uint8_t)i;
+    edit_param(3, 1);
+    assert(chord_lock[0]);
+    chord_lock_press(0, CM_MINOR);
+    assert(chord_mods(0) == CM_MINOR && !chord_mods(1));
+    assert(chord_play_notes(t, 60, chord_mods(0), notes) == 3 && notes[1] == 63);
+    chord_lock_press(0, CM_MINOR);
+    assert(!chord_mods(0));
+    chord_lock_press(0, CM_INV);
+    assert(chord_mods(0) == CM_INV);
+    chord_lock_press(0, CM_INV);
+    assert(chord_mods(0) == 2u * CM_INV);
+    chord_lock_press(0, CM_INV);
+    assert(!chord_mods(0));
+    chord_lock_press(0, CM_NINE);
+    ui.force = 1; draw_columns(); draw_graph(); ppm("gaia-chord-lock");
+    edit_param(3, -1);
+    assert(!chord_lock[0] && !chord_mods(0));
+    t->p[P_CHORD] = 0;
+}
+
 int main(int argc, char **argv)
 {
     cl_match_t m;
@@ -67,6 +112,8 @@ int main(int argc, char **argv)
     graph_signature(); m = cl_recognize(cl_view);
     assert(cl_source == CL_SEQ && m.root == 5 && !strcmp(m.quality, "MAJ"));
     ui.force = 1; draw_graph(); ppm("gaia-chord-sequence");
-    printf("GAIA chord UI: live, inversion, last, arp and sequence passed\n");
+    song.playing = 0; t->seq_n = 0;
+    performance_test(t);
+    printf("GAIA chord UI: recognition, fixed qualities, inversion and modifier lock passed\n");
     return 0;
 }

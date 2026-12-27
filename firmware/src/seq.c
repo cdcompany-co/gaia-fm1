@@ -259,10 +259,23 @@ static const int8_t CHORD_DEG[6][4] = {
     {0, 3, 4, -1},                       /* SUS4: 1 4 5 */
     {0, -1, -1, -1},                     /* POWER: 1 5 8 (semitones, below) */
 };
+/* Explicit qualities use semitone intervals, not scale degrees. Ninths omit the fifth
+ * when necessary to stay within the existing four-note recording limit. */
+static const int8_t CHORD_FIXED[][4] = {
+    {0,4,7,-1}, {0,3,7,-1}, {0,3,6,-1}, {0,4,8,-1}, {0,2,7,-1},
+    {0,4,7,10}, {0,4,7,11}, {0,3,7,10}, {0,4,7,14}, {0,3,10,14}, {0,4,11,14}
+};
 static uint32_t chord_notes(const track_t *t, uint32_t n, uint8_t *c)
 {
-    uint32_t type = (uint32_t)clamp(t->p[P_CHORD], 0, 5), mask = t->p[P_SCALE] ? scale_mask(t) : SCALE_MASK[2];
+    uint32_t type = (uint32_t)clamp(t->p[P_CHORD], 0, CHORD_MAX), mask = t->p[P_SCALE] ? scale_mask(t) : SCALE_MASK[2];
     uint32_t k = 0, j;
+    if (type >= 6u) {
+        const int8_t *iv = CHORD_FIXED[type - 6u];
+        for (j = 0; j < 4u && iv[j] >= 0; j++)
+            if (n + (uint32_t)iv[j] < 128u)
+                c[k++] = (uint8_t)(n + (uint32_t)iv[j]);
+        return k;
+    }
     if (type == 5u) {
         static const uint8_t PW[3] = {0, 7, 12};
         for (j = 0; j < 3u; j++)
@@ -287,7 +300,9 @@ static uint32_t chord_notes(const track_t *t, uint32_t n, uint8_t *c)
  * plays (or pressed while it is held: the chord changes under the finger), they change its chord: F# flips its
  * third (major <-> minor), G# adds the 7th, A# makes it sus4, C# adds the 9th, D# inverts it (its lowest note an
  * octave up); several at once combine. P_VLEAD ON voices each chord nearest the last one played on the track. */
-enum { CM_MINOR = 1, CM_SEVEN = 2, CM_SUS4 = 4, CM_NINE = 8, CM_INV = 16 };
+enum { CM_MINOR = 1, CM_SEVEN = 2, CM_SUS4 = 4, CM_NINE = 8, CM_INV = 16, CM_INV_MASK = 48 };
+/* Session-only performance controls; no project format change. */
+static uint8_t chord_lock[NTRK], chord_locked[NTRK];
 static uint32_t chord_mod_of_key(uint32_t k)            /* key k's modifier (0: a white key) */
 {
     switch ((53u + k) % 12u) {
@@ -322,24 +337,26 @@ static void sort_notes(uint8_t *c, uint32_t n)
 /* the chord of white key n with the modifiers held, voiced (VLEAD); its notes (<= 4) into c[] */
 static uint32_t chord_play_notes(track_t *t, uint32_t n, uint32_t mods, uint8_t *c)
 {
-    uint32_t k = chord_notes(t, n, c), j, type = (uint32_t)clamp(t->p[P_CHORD], 0, 5), part = trk_index(t);
+    uint32_t k = chord_notes(t, n, c), j, type = (uint32_t)clamp(t->p[P_CHORD], 0, CHORD_MAX), part = trk_index(t);
     if (type != 5u && k >= 2u && mods) {                /* (POWER: the inversion only) */
         uint32_t third = scale_up(t, n, 2u);
         for (j = 0; j < k; j++) {
-            if (c[j] == third && (mods & CM_SUS4))
-                c[j] = (uint8_t)scale_up(t, n, 3u);     /* the 4th instead of the 3rd */
-            else if (c[j] == third && (mods & CM_MINOR))
-                c[j] = (uint8_t)(c[j] - n == 4u ? c[j] - 1u : c[j] - n == 3u ? c[j] + 1u : c[j]);
+            uint32_t is_third = type >= 6u ? (c[j] == n + 3u || c[j] == n + 4u) : c[j] == third;
+            uint32_t fourth = type >= 6u ? n + 5u : scale_up(t, n, 3u);
+            if (is_third && (mods & CM_SUS4) && fourth < 128u)
+                c[j] = (uint8_t)fourth;
+            else if (is_third && (mods & CM_MINOR))
+                c[j] = (uint8_t)(c[j] - n == 4u ? c[j] - 1u : c[j] - n == 3u && c[j] < 127u ? c[j] + 1u : c[j]);
         }
         if ((mods & CM_SEVEN) && k < 4u) {
-            uint32_t s7 = scale_up(t, n, 6u);
+            uint32_t s7 = type >= 6u ? n + 10u : scale_up(t, n, 6u);
             for (j = 0; j < k && c[j] != s7; j++)
                 ;
             if (j == k && s7 < 128u)
                 c[k++] = (uint8_t)s7;
         }
         if (mods & CM_NINE) {
-            uint32_t s9 = scale_up(t, n, 8u), s5 = scale_up(t, n, 4u);
+            uint32_t s9 = type >= 6u ? n + 14u : scale_up(t, n, 8u), s5 = type >= 6u ? n + 7u : scale_up(t, n, 4u);
             for (j = 0; j < k && c[j] != s9; j++)
                 ;
             if (j == k && s9 < 128u) {
@@ -354,7 +371,7 @@ static uint32_t chord_play_notes(track_t *t, uint32_t n, uint32_t mods, uint8_t 
         }
     }
     sort_notes(c, k);
-    if (t->p[P_VLEAD] && part < NPART && vl_n[part] && k) {   /* the inversion and octave nearest the last chord */
+    if (t->p[P_VLEAD] && !(mods & CM_INV_MASK) && part < NPART && vl_n[part] && k) {   /* the inversion and octave nearest the last chord */
         uint8_t best[4], cand[4];
         int32_t bcost = 0x7FFFFFFF, inv, oct;
         for (inv = 0; inv < (int32_t)k; inv++)
@@ -381,9 +398,12 @@ static uint32_t chord_play_notes(track_t *t, uint32_t n, uint32_t mods, uint8_t 
         if (bcost != 0x7FFFFFFF)
             memcpy(c, best, k);
     }
-    if ((mods & CM_INV) && k >= 2u && c[0] + 12u < 128u) {   /* an inversion: the lowest an octave up */
-        c[0] = (uint8_t)(c[0] + 12u);
-        sort_notes(c, k);
+    if (k >= 2u) {
+        uint32_t inv = ((mods & CM_INV_MASK) / CM_INV) % k;
+        while (inv-- && c[0] + 12u < 128u) {
+            c[0] = (uint8_t)(c[0] + 12u);
+            sort_notes(c, k);
+        }
     }
     if (part < NPART) {
         memcpy(vl_prev[part], c, k);
@@ -2296,19 +2316,34 @@ static uint32_t key_lvl(void)
 }
 
 /* CHORD+: the modifiers held (the black keys down in chord mode) */
-static uint32_t chord_mods(void)
+static uint32_t chord_mods(uint32_t sel)
 {
     uint32_t k, m = 0;
+    if (chord_lock[sel]) return chord_locked[sel];
     for (k = 0; k < 27u; k++)
-        if (kb_kind[k] == KS_MOD)
+        if (kb_kind[k] == KS_MOD && kb_trk[k] == sel)
             m |= chord_mod_of_key(k);
     return m;
+}
+static void chord_lock_press(uint32_t sel, uint32_t mod)
+{
+    if (!chord_lock[sel]) return;
+    if (mod == CM_INV) {
+        uint8_t notes[4];
+        track_t *t = &trk[sel];
+        uint32_t n = chord_notes(t, 60u + (uint32_t)t->p[P_ROOT], notes);
+        uint32_t inv = (chord_locked[sel] & CM_INV_MASK) / CM_INV + 1u;
+        if (n < 4u && t->p[P_CHORD] != 5 && (chord_locked[sel] & (CM_SEVEN | CM_NINE))) n++;
+        if (inv >= n) inv = 0;
+        chord_locked[sel] = (uint8_t)((chord_locked[sel] & ~CM_INV_MASK) | inv * CM_INV);
+    } else
+        chord_locked[sel] ^= (uint8_t)mod;
 }
 /* a modifier went down or up: every chord held on part sel changes under the finger (the notes it loses end,
  * the ones it gains start; the ones it keeps ring on) */
 static void chord_revoice(uint32_t sel)
 {
-    uint32_t k, i, j, mods = chord_mods(), mc = trk_midi_ch(sel);
+    uint32_t k, i, j, mods = chord_mods(sel), mc = trk_midi_ch(sel);
     track_t *t = &trk[sel % NTRK];
     for (k = 0; k < 27u; k++) {
         uint8_t nw[4];
@@ -2346,6 +2381,15 @@ static void chord_revoice(uint32_t sel)
         memcpy(kb_nt[k], nw, nn);
         kb_n[k] = (uint8_t)nn;
     }
+}
+
+/* Returning to HOLD clears the locked modifiers; the notes held revoice. */
+static void chord_lock_set(uint32_t sel, uint32_t on)
+{
+    if (chord_lock[sel] == on) return;
+    chord_lock[sel] = (uint8_t)on;
+    chord_locked[sel] = 0;
+    chord_revoice(sel);
 }
 
 /* 2.7: the punch-in FX over MIDI. On GLO > MIDI 3's FX CH, the notes F3 .. G5 (53 .. 79) are the FM-1's 27 keys with
@@ -2460,6 +2504,7 @@ static void key_down(uint32_t k)
         if (n == KB_SILENT) {
             if (t->p[P_CHORD] && layer == LY_PLAY && chord_mod_of_key(k)) {   /* CHORD+: a modifier key */
                 kb_kind[k] = KS_MOD;
+                chord_lock_press(sel, chord_mod_of_key(k));
                 chord_revoice(sel);
             }
             return;
@@ -2475,7 +2520,7 @@ static void key_down(uint32_t k)
         kb_root[k] = (uint8_t)n;
         kb_oct[k] = (int8_t)song.octave;
         if (t->p[P_CHORD]) {
-            kb_n[k] = (uint8_t)chord_play_notes(t, n, chord_mods(), kb_nt[k]);   /* (the modifiers held, voiced) */
+            kb_n[k] = (uint8_t)chord_play_notes(t, n, chord_mods(sel), kb_nt[k]);   /* (the modifiers held, voiced) */
         } else {
             kb_nt[k][0] = (uint8_t)n;
             kb_n[k] = 1;
@@ -2515,7 +2560,7 @@ static void key_up(uint32_t k)
         lk_push(kb_nt[k][0], k, 0);
         return;
     case KS_MOD:                                    /* a CHORD+ modifier let go: the chords held change back */
-        chord_revoice(kb_trk[k]);
+        if (!chord_lock[kb_trk[k]]) chord_revoice(kb_trk[k]);
         return;
     case KS_ERASE:
         if (is_drum(t))
