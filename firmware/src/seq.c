@@ -303,6 +303,10 @@ static uint32_t chord_notes(const track_t *t, uint32_t n, uint8_t *c)
 enum { CM_MINOR = 1, CM_SEVEN = 2, CM_SUS4 = 4, CM_NINE = 8, CM_INV = 16, CM_INV_MASK = 48 };
 /* Session-only performance controls; no project format change. */
 static uint8_t chord_lock[NTRK], chord_locked[NTRK];
+/* Chord Lab voicing and bass are independent, per-track, session-only.
+ * Keep all generated notes within the four-note project/recording format. */
+enum { CV_CLOSE, CV_DROP2, CV_WIDE };
+static uint8_t chord_voicing[NTRK], chord_bass[NTRK];
 static uint32_t chord_mod_of_key(uint32_t k)            /* key k's modifier (0: a white key) */
 {
     switch ((53u + k) % 12u) {
@@ -333,6 +337,42 @@ static void sort_notes(uint8_t *c, uint32_t n)
         for (b = a; b > 0 && c[b - 1u] > c[b]; b--) {
             uint8_t x = c[b]; c[b] = c[b - 1u]; c[b - 1u] = x;
         }
+}
+/* Apply arrangement after voice-leading/inversions; retain every pitch class.
+ * DROP2 lowers the second-highest voice; WIDE lifts the upper voice(s).
+ * The optional bass is a root below the entire chord, not a separate track.
+ * If 4 notes are already present, move a root instead of losing an extension. */
+static uint32_t chord_spread(uint32_t root, uint32_t k, uint8_t *c, uint32_t voicing, uint32_t bass)
+{
+    uint32_t j;
+    if (k >= 3u && voicing == CV_DROP2 && c[k - 2u] >= 12u) {
+        uint32_t low = c[k - 2u] - 12u;
+        for (j = 0; j < k && c[j] != low; j++);
+        if (j == k) c[k - 2u] = (uint8_t)low;
+    } else if (k >= 3u && voicing == CV_WIDE) {
+        uint32_t first = k == 4u ? 2u : k - 1u;
+        for (j = first; j < k; j++)
+            if (c[j] <= 115u) {
+                uint32_t i, high = c[j] + 12u;
+                for (i = 0; i < k && c[i] != high; i++);
+                if (i == k) c[j] = (uint8_t)high;
+            }
+    }
+    sort_notes(c, k);
+    if (bass && k >= 2u) {
+        int32_t low = (int32_t)root - 12 * (int32_t)bass;
+        while (low < 0) low += 12;
+        while (low >= c[0]) low -= 12;
+        if (low >= 0) {
+            if (k < 4u) c[k++] = (uint8_t)low;
+            else {
+                for (j = 0; j < k && c[j] % 12u != root % 12u; j++);
+                if (j < k) c[j] = (uint8_t)low;
+            }
+            sort_notes(c, k);
+        }
+    }
+    return k;
 }
 /* the chord of white key n with the modifiers held, voiced (VLEAD); its notes (<= 4) into c[] */
 static uint32_t chord_play_notes(track_t *t, uint32_t n, uint32_t mods, uint8_t *c)
@@ -408,6 +448,7 @@ static uint32_t chord_play_notes(track_t *t, uint32_t n, uint32_t mods, uint8_t 
     if (part < NPART) {
         memcpy(vl_prev[part], c, k);
         vl_n[part] = (uint8_t)k;
+        if (type) k = chord_spread(n, k, c, chord_voicing[part], chord_bass[part]);
     }
     return k;
 }
@@ -2380,6 +2421,10 @@ static void chord_revoice(uint32_t sel)
         }
         memcpy(kb_nt[k], nw, nn);
         kb_n[k] = (uint8_t)nn;
+        if (sel == song.sel) {
+            memcpy(pen_note, nw, nn);
+            pen_n = (uint8_t)nn;
+        }
     }
 }
 
@@ -2537,7 +2582,7 @@ static void key_down(uint32_t k)
         }
         in_key = 0;
         /* the pen of the SEQ layer: the keys down now (a chord), else this note */
-        if (!(kb_prev & ~(1u << k)) || pen_n >= 4u)
+        if (t->p[P_CHORD] || !(kb_prev & ~(1u << k)) || pen_n >= 4u)
             pen_n = 0;
         for (i = 0; i < kb_n[k] && pen_n < 4u; i++)
             pen_note[pen_n++] = kb_nt[k][i];

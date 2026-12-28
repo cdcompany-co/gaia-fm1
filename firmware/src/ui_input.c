@@ -589,6 +589,14 @@ UI_SMALL static void edit_param(uint32_t slot, int32_t steps)
     int32_t v;
     if (is_drum(TSEL) && !page_for_drum(pg))
         return;                                           /* "DRUM TRACK": nothing to edit here */
+    if (chord_voicing_page(pg) && slot < 2u) {
+        /* Apply on the next root key press; held notes keep their original note-offs. */
+        uint8_t *v = slot == 0u ? &chord_voicing[song.sel] : &chord_bass[song.sel];
+        fm1_irq_off();
+        *v = (uint8_t)clamp((int32_t)*v + steps, 0, 2);
+        fm1_irq_on();
+        return;
+    }
     if (pg->graph == GR_SCALE && pg->id[0] == P_TRANS && slot == 3u) {
         if (steps) {
             fm1_irq_off();

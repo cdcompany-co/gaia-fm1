@@ -823,7 +823,11 @@ UI_SMALL static void graph_scale(const track_t *t, uint16_t c)
     const felucca_font_t *font = &FONT_L;
     uint16_t active = cl_source == CL_LAST ? C_GRAY : c;
     cv_text(4, 0, &FONT_S, source[cl_source], cl_source == CL_LAST ? C_GRAY : C_HI);
-    cv_text(236 - text_w(&FONT_S, mode), 0, &FONT_S, mode, c);
+    if (chord_voicing_page(cur_page()) && cl_view.mask) {
+        char b[14] = "BASS ";
+        note_name(b + 5, cl_view.bass);
+        cv_text(236 - text_w(&FONT_S, b), 0, &FONT_S, b, c);
+    } else cv_text(236 - text_w(&FONT_S, mode), 0, &FONT_S, mode, c);
     if (!cl_view.mask) {
         str_cpy(name, "--", sizeof name);
     } else if (m.root == CL_UNKNOWN) {
@@ -958,6 +962,7 @@ UI_SMALL static uint32_t graph_signature(void)
         h = h * 31u + cl_view.hint;
         h = h * 31u + cl_source;
         h = h * 31u + chord_mods(song.sel) + 64u * chord_lock[song.sel];
+        h = h * 31u + chord_voicing[song.sel] + 3u * chord_bass[song.sel];
     }
     h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u;
     for (i = 0; i < P_COUNT; i++)
@@ -1534,6 +1539,14 @@ UI_SMALL static void draw_columns(void)
     for (c = 0; c < 4u; c++) {
         int16_t *vp;
         const param_desc_t *d = page_desc(cur_page(), c, &vp);
+        if (chord_voicing_page(cur_page()) && c < 2u) {
+            static const char *const V[] = {"CLOSE", "DROP2", "WIDE"};
+            static const char *const B[] = {"OFF", "-1OCT", "-2OCT"};
+            draw_column(c, c == 0u ? "VOIC" : "BASS",
+                        c == 0u ? V[chord_voicing[song.sel]] : B[chord_bass[song.sel]],
+                        "", VAL(c), -1, ICON_NONE);
+            continue;
+        }
         if (cur_page()->graph == GR_SCALE && cur_page()->id[0] == P_TRANS && c == 3u) {
             draw_column(c, "MODS", chord_lock[song.sel] ? "LOCK" : "HOLD", "", VAL(c), -1, ICON_NONE);
             continue;

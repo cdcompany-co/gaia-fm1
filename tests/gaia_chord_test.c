@@ -70,6 +70,67 @@ static void performance_test(track_t *t)
     t->p[P_CHORD] = 0;
 }
 
+static void voicing_test(track_t *t)
+{
+    uint32_t i, ty, root, v, b, j, k, n, mask, actual, later, idx;
+    uint8_t original[4], notes[4];
+    t->p[P_ROOT] = 0;
+    t->p[P_VLEAD] = 0;
+    for (ty = 1; ty <= (uint32_t)CHORD_MAX; ty++) {
+        t->p[P_CHORD] = (int16_t)ty;
+        for (root = 0; root < 128u; root++) {
+            k = chord_notes(t, root, original);
+            mask = 0;
+            for (j = 0; j < k; j++) mask |= 1u << (original[j] % 12u);
+            for (v = 0; v <= CV_WIDE; v++)
+                for (b = 0; b < 3u; b++) {
+                    memcpy(notes, original, k);
+                    n = chord_spread(root, k, notes, v, b);
+                    assert(n >= k && n <= 4u);
+                    actual = 0;
+                    for (j = 0; j < n; j++) {
+                        assert(notes[j] < 128u);
+                        if (j) assert(notes[j] >= notes[j - 1u]);
+                        actual |= 1u << (notes[j] % 12u);
+                    }
+                    assert(actual == mask);
+                }
+        }
+    }
+    t->p[P_CHORD] = 6; /* C major */
+    for (i = 0; i < NPAGES && !chord_voicing_page(&PAGES[i]); i++);
+    assert(i < NPAGES);
+    ui.page = (uint8_t)i;
+    edit_param(0, 1);
+    assert(chord_voicing[0] == CV_DROP2);
+    assert(chord_play_notes(t, 60, 0, notes) == 3 && notes[0] == 52);
+    edit_param(0, 1); edit_param(1, 1);
+    assert(chord_voicing[0] == CV_WIDE && chord_bass[0] == 1u);
+    assert(!chord_voicing[1] && !chord_bass[1]);
+    assert(chord_play_notes(t, 60, 0, notes) == 4 && notes[0] == 48 && notes[3] == 79);
+    t->p[P_CHORD] = 12; /* C major seventh: retain 4 pitch classes with bass */
+    assert(chord_play_notes(t, 60, 0, notes) == 4 && notes[0] == 48 &&
+           notes[1] == 64 && notes[2] == 79 && notes[3] == 83);
+    /* Exercise the real key-down and recording path with the advanced voicing. */
+    host_preset(t, 0, 0);
+    steps_clear(t);
+    t->p[P_CHORD] = 12; t->p[P_ROOT] = 0; t->p[P_VLEAD] = 0;
+    t->p[P_VOICE] = V_POLY; t->p[P_AMODE] = 0; t->p[P_AHOLD] = 0;
+    t->p[P_TRANS] = 0; song.octave = 0; song.g[G_BPM] = 120;
+    song.playing = 1; song.rec = 1;
+    idx = rec_target(t, &later) % trk_len(t);
+    key_down(7); /* C4 */
+    assert(kb_n[7] == 4 && !memcmp(kb_nt[7], notes, 4));
+    assert(t->step[idx].n == 4 && !memcmp(t->step[idx].note, notes, 4));
+    assert(pen_n == 4 && !memcmp(pen_note, notes, 4));
+    ui.force = 1; draw_columns(); draw_graph(); ppm("gaia-chord-voicing");
+    key_up(7);
+    song.rec = 0; song.playing = 0;
+    edit_param(0, -2); edit_param(1, -1);
+    assert(!chord_voicing[0] && !chord_bass[0]);
+    t->p[P_CHORD] = 0;
+}
+
 int main(int argc, char **argv)
 {
     cl_match_t m;
@@ -114,6 +175,7 @@ int main(int argc, char **argv)
     ui.force = 1; draw_graph(); ppm("gaia-chord-sequence");
     song.playing = 0; t->seq_n = 0;
     performance_test(t);
-    printf("GAIA chord UI: recognition, fixed qualities, inversion and modifier lock passed\n");
+    voicing_test(t);
+    printf("GAIA chord UI: recognition, fixed qualities, inversion, modifier lock, voicing and recording passed\n");
     return 0;
 }
