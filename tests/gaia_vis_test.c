@@ -92,6 +92,52 @@ int main(int argc, char **argv)
       assert(reached && !ku_pulse[0] && !ku_pulse[1]);
     }
     printf("Kundalini: traveling pulse, release, settings, %u colours PASS\n", distinct);
+    /* Tarot is the fourth visualizer, not the end of the former three-mode list. */
+    vis_select(1); assert(vis_style == 3u && VIS_N == 4u);
+    assert(((lights_word() >> 17) & 15u) == 3u);
+    lights_from_word(lights_word());
+    assert(vis_style == 3u);
+    {
+        uint32_t card, idle[TA_N];
+        static const char *const idle_name[TA_N] = {
+            "gaia-tarot-star-idle", "gaia-tarot-world-idle", "gaia-tarot-sun-idle"
+        };
+        static const char *const play_name[TA_N] = {
+            "gaia-tarot-star-playing", "gaia-tarot-world-playing", "gaia-tarot-sun-playing"
+        };
+        ta_card = 0; ta_auto = 0;
+        vis_name_t = 0;
+        for (card = 0; card < TA_N; card++) {
+            assert(ta_card == card);
+            memset(scope_buf, 0, sizeof scope_buf);
+            ta_energy = 0; ta_phase = 0;
+            ui.force = 1; vis_draw();
+            idle[card] = screen_hash();
+            assert(cv_oy == 0 && ta_energy == 0);
+            if (card) assert(idle[card] != idle[card - 1u]);
+            ppm(idle_name[card]);
+            for (i = 0; i < SCOPE_N; i++) scope_buf[i] = 12000;
+            for (i = 0; i < 12u; i++) {
+                ui.force = 1; vis_draw();
+            }
+            assert(ta_energy > 0 && screen_hash() != idle[card] && cv_oy == 0);
+            ppm(play_name[card]);
+            gaia_tarot_select(1);
+        }
+        assert(idle[0] != idle[TA_N - 1u]);
+        assert(ta_card == 0u);
+        gaia_tarot_select(-1); assert(ta_card == TA_N - 1u);
+        gaia_tarot_auto(1); assert(ta_auto);
+        ta_since = fm1_ms - 13999u;
+        gaia_tarot_update(); assert(ta_card == TA_N - 1u);
+        ta_since = fm1_ms - 14000u;
+        gaia_tarot_update(); assert(ta_card == 0u);
+        gaia_tarot_select(1); assert(ta_card == 1u && !ta_auto);
+        gaia_tarot_auto(1); gaia_tarot_auto(-1); assert(!ta_auto);
+        ta_since = fm1_ms - 14000u;
+        gaia_tarot_update(); assert(ta_card == 1u);
+    }
+    printf("Tarot: three distinct cards, audio response, wrap, automatic timing and manual override PASS\n");
     vis_select(1); assert(vis_style == 0);
     vis_select(-1); assert(vis_style == VIS_N - 1u);
     lights_from_word((lights_word() & ~(15u << 17)) | (15u << 17));
