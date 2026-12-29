@@ -1537,12 +1537,14 @@ UI_SMALL static void ui_input(void)
     }
     if ((s = panel_enc(EN_ALGO)) != 0 && !ft_on)     /* ALGORITHM: the selected track, on every page (not in a take) */
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
-    if (vis_shown() && !rec_wait && !ft_on) {           /* the visualiser: SELECT its style; KNOB 1..4 (the TRACKS
-                                                         * screen's, out of sight) do nothing */
+    if (vis_shown() && !rec_wait && !ft_on) {           /* SELECT changes visualizer; only Tarot uses K1/K2. */
         if ((s = panel_enc(EN_SELECT)) != 0)
             vis_select(s);
         for (k = 0; k < 4u; k++)
-            panel_enc(EN_K1 + k);
+            if ((s = panel_enc(EN_K1 + k)) && vis_style == 3u) {
+                if (k == 0u) gaia_tarot_select(s);
+                else if (k == 1u) gaia_tarot_auto(s);
+            }
     }
     if ((s = panel_enc(EN_SELECT)) != 0 && (rec_wait || ft_on || !page_walk(s))) {   /* SELECT: the pages of the
                                                      * family shown, else (and on the REC screen) the tempo */

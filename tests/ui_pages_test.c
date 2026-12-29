@@ -1490,6 +1490,28 @@ int main(int argc, char **argv)
         { int16_t bpm = song.g[G_BPM], lv = trk[0].p[P_LEVEL];
           encs[panel.enc[EN_K2]] = 5; frame();
           check(trk[0].p[P_LEVEL] == lv && song.g[G_BPM] == bpm, "visualiser: KNOB 2 (the hidden TRACKS screen) edits nothing, SELECT is not the tempo"); }
+        { /* Tarot: render each card, check knob wrap, auto advance and manual override. */
+            uint32_t card;
+            ta_card = 0; ta_auto = 0;
+            for (card = 0; card < TA_N; card++) {
+                char nm[32];
+                ui.force = 1; frames(2);
+                check(ta_card == card && vis_style == 3u, "Tarot: manual card selection");
+                snprintf(nm, sizeof nm, "tarot-%u", card);
+                ppm(nm);
+                encs[panel.enc[EN_K1]] = 1; frame();
+            }
+            check(ta_card == 0u, "Tarot: cards wrap forward");
+            encs[panel.enc[EN_K1]] = -1; frame();
+            check(ta_card == TA_N - 1u, "Tarot: cards wrap backward");
+            encs[panel.enc[EN_K2]] = 1; frame();
+            check(ta_auto, "Tarot: auto enabled");
+            ta_since = fm1_ms - 14000u; ui.force = 1; frames(2);
+            check(ta_card == 0u, "Tarot: auto card advance");
+            encs[panel.enc[EN_K1]] = 1; frame();
+            check(ta_card == 1u && !ta_auto, "Tarot: manual override");
+            ta_card = 0;
+        }
         press(B_GLO); frames(70);                  /* (held past a tap: 1 s, clipper-fm1 #24) */
         check(ui.layer == LY_MIX, "visualiser: a layer held shows its screen");
         release(B_GLO); frames(4);

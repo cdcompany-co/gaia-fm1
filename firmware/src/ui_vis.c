@@ -6,7 +6,7 @@
 #define VIS_N GAIA_VIS_COUNT
 
 static const char *const VIS_NAME[VIS_N] = {
-    "LIVING EARTH", "SACRED GEOMETRY", "KUNDALINI"
+    "LIVING EARTH", "SACRED GEOMETRY", "KUNDALINI", "TAROT"
 };
 
 /* Shared musical activity */
@@ -21,10 +21,13 @@ static int vis_shown(void)
            cur_page()->scope == SC_TRK;
 }
 
+static uint32_t ta_since;
+
 static void vis_open(void)
 {
     if (vis_style >= VIS_N) vis_style = 0;
     vis_on = 1;
+    ta_since = fm1_ms;
     vis_name_t = 30;
     ui.force = 1;
 }
@@ -163,6 +166,7 @@ static void vis_update(void)
 #include "gaia_living.h"
 #include "gaia_sacred.h"
 #include "gaia_kundalini.h"
+#include "gaia_tarot.h"
 
 /* GAIA - HIGHER CONSCIOUSNESS, the full-screen visualizer collection */
 static void vis_draw(void)
@@ -177,7 +181,8 @@ static void vis_draw(void)
     }
 
     vis_update();
-    if (vis_style == 2u) gaia_kundalini_update();
+    if (vis_style == 3u) gaia_tarot_update();
+    else if (vis_style == 2u) gaia_kundalini_update();
     else if (vis_style == 1u) gaia_sacred_update();
     else gaia_living_update();
 
@@ -185,7 +190,8 @@ static void vis_draw(void)
         cv_begin(240, 120, vis_style == 1u ? RGB(9, 3, 22) : C_BLACK);
         cv_oy = -(int32_t)(pass * 120u);
 
-        if (vis_style == 2u) gaia_kundalini_draw();
+        if (vis_style == 3u) gaia_tarot_draw();
+        else if (vis_style == 2u) gaia_kundalini_draw();
         else if (vis_style == 1u) gaia_sacred_draw();
         else gaia_living_draw();
 
@@ -222,6 +228,7 @@ static void vis_select(int32_t s)
     int32_t next = (int32_t)vis_style + s % (int32_t)VIS_N;
     if (next < 0) next += VIS_N;
     vis_style = (uint8_t)(next % (int32_t)VIS_N);
+    if (vis_style == 3u) ta_since = fm1_ms;
     vis_name_t = 30;
     ui.force = 1;
 }
