@@ -100,10 +100,10 @@ int main(int argc, char **argv)
     {
         uint32_t card, idle[TA_N];
         static const char *const idle_name[TA_N] = {
-            "gaia-tarot-star-idle", "gaia-tarot-world-idle", "gaia-tarot-sun-idle"
+            "gaia-tarot-star-idle", "gaia-tarot-world-idle", "gaia-tarot-wheel-idle"
         };
         static const char *const play_name[TA_N] = {
-            "gaia-tarot-star-playing", "gaia-tarot-world-playing", "gaia-tarot-sun-playing"
+            "gaia-tarot-star-playing", "gaia-tarot-world-playing", "gaia-tarot-wheel-playing"
         };
         ta_card = 0; ta_auto = 0;
         vis_name_t = 0;
